@@ -135,7 +135,7 @@ test("旧版分叉棋盘迁移后，插入只改变首选路线，非法导入�
   await chooseFile(page, legacy);
   await page.click("#ok");
   const migrated = await readBoard(page);
-  assert.equal(migrated.version, 4);
+  assert.equal(migrated.version, 5);
   assert.deepEqual(migrated.cells[1].rollTo, {});
   assert.equal(migrated.rules, "");
   assert.equal(migrated.cells[1].note, "选择路线");
@@ -422,7 +422,7 @@ test("版本 2 没有点数表也能迁移，错误的点数、类型或目标�
   await chooseFile(page, legacy);
   await page.click("#ok");
   const migrated = await readBoard(page);
-  assert.equal(migrated.version, 4);
+  assert.equal(migrated.version, 5);
   assert.deepEqual(migrated.cells[1].rollTo, {});
   for (const invalid of [null, [], { 7: 2 }, { 1: 1 }, { 1: 0 }, { 2: 5 }, { 1: "3" }]) {
     const candidate = structuredClone(migrated);
@@ -433,9 +433,14 @@ test("版本 2 没有点数表也能迁移，错误的点数、类型或目标�
   }
 });
 
+function relative(steps, subject = "self", activation = "automatic") {
+  return { activation, subject, movement: { type: "relative", steps } };
+}
+
 async function setMoveTask(page, who, targets) {
   await page.click("#editLanding");
-  await page.selectOption("#landingType", "move");
+  await page.selectOption("#landingType", "absolute");
+  await page.selectOption("#landingActivation", "manual");
   await page.selectOption("#landingWho", who);
   for (const target of targets) await page.check('#landingTargets input[value="' + target + '"]');
   await page.click("#ok");
@@ -447,15 +452,15 @@ test("路过和从本格出发不触发，恰好落格才沿原路线多走两�
   await setRolls(page, { 1: 6 });
   const original = await download(page, "png");
   await page.click("#editLanding");
-  await page.selectOption("#landingType", "advance");
+  await page.selectOption("#landingType", "relative");
   await page.fill("#landingSteps", "2");
   await page.click("#ok");
   await page.reload();
   assert.ok(!(await download(page, "png")).equals(original));
   const board = await readBoard(page);
   assert.deepEqual(board.cells[1].to, [2]);
-  assert.deepEqual(board.cells[1].landing, { type: "advance", steps: 2 });
-  board.cells[3].landing = { type: "advance", steps: 2 };
+  assert.deepEqual(board.cells[1].landing, relative(2));
+  board.cells[3].landing = relative(2);
   await chooseFile(page, board);
   await page.click("#ok");
   await page.click("#play");
@@ -476,7 +481,7 @@ test("点数跳到前进格，额外步数允许选路，到终点立即停止",
   const board = await readBoard(page);
   board.cells[0].rollTo = { 5: 1 };
   board.cells[1].to = [2, 5];
-  board.cells[1].landing = { type: "advance", steps: 3 };
+  board.cells[1].landing = relative(3);
   await chooseFile(page, board);
   await page.click("#ok");
   await page.click("#play");
@@ -493,7 +498,7 @@ test("任务允许指定玩家和候选目标，移动他人后其正常掷骰�
   await page.click("#theme");
   await setMoveTask(page, "any", [2, 4]);
   const board = await readBoard(page);
-  board.cells[4].landing = { type: "advance", steps: 2 };
+  board.cells[4].landing = relative(2);
   board.cells[1].time = 10;
   await chooseFile(page, board);
   await page.click("#ok");
@@ -560,16 +565,16 @@ test("落格目标随插删重编号，删掉最后一个目标会清除效果�
   await createBoard(page, 6);
   await setMoveTask(page, "other", [2, 3]);
   await page.click("#add");
-  assert.deepEqual((await readBoard(page)).cells[1].landing.targets, [3, 4]);
+  assert.deepEqual((await readBoard(page)).cells[1].landing.movement.targets, [3, 4]);
   await page.click("#remove");
   await page.locator("#links button").first().click();
   await page.click("#remove");
-  assert.deepEqual((await readBoard(page)).cells[1].landing.targets, [2]);
+  assert.deepEqual((await readBoard(page)).cells[1].landing.movement.targets, [2]);
   await page.locator("#links button").first().click();
   await page.click("#remove");
   assert.equal((await readBoard(page)).cells[1].landing, null);
   await page.click("#undo");
-  assert.deepEqual((await readBoard(page)).cells[1].landing.targets, [2]);
+  assert.deepEqual((await readBoard(page)).cells[1].landing.movement.targets, [2]);
 });
 
 test("版本 3 默认无落格效果，非法步数、玩家范围和目标不替换草稿", async t => {
@@ -581,13 +586,13 @@ test("版本 3 默认无落格效果，非法步数、玩家范围和目标不�
   await chooseFile(page, board);
   await page.click("#ok");
   const migrated = await readBoard(page);
-  assert.equal(migrated.version, 4);
+  assert.equal(migrated.version, 5);
   assert.ok(migrated.cells.every(cell => cell.landing === null));
-  const task = { type: "move", who: "any", targets: [2] };
+  const absolute = targets => ({ activation: "manual", subject: "any", movement: { type: "absolute", targets } });
   for (const invalid of [
-    { type: "advance", steps: 0 }, { type: "advance", steps: 301 },
-    { ...task, who: "unknown" }, { ...task, targets: [] },
-    { ...task, targets: [1, 1] }, { ...task, targets: [5] }
+    relative(-301), relative(301), relative(0.5), relative(1, "all"), relative(2, "self", "bad"),
+    absolute([]), absolute([1, 1]), absolute([5]),
+    ...[[], [0], [1, 1], [9], ["2"]].map(pool => ({ ...relative(-1, "random"), pool }))
   ]) {
     const candidate = structuredClone(migrated);
     candidate.cells[1].landing = invalid;
@@ -595,6 +600,162 @@ test("版本 3 默认无落格效果，非法步数、玩家范围和目标不�
     await page.locator("#toast").filter({ hasText: "无效" }).waitFor();
     assert.deepEqual(await readBoard(page), migrated);
   }
+});
+
+// 每个场景从新建棋盘生成数据，不读取本机存档。
+async function playFixture(page, configure, players = 1) {
+  await createBoard(page, 9);
+  const board = await readBoard(page);
+  configure(board.cells);
+  await chooseFile(page, board);
+  await page.click("#ok");
+  await page.click("#play");
+  await page.selectOption("#players", String(players));
+}
+
+test("重复掷出 1 可重复后退，两个相反效果不会在一次掷骰内循环", async t => {
+  const page = await openApp(t);
+  await createBoard(page, 7);
+  await page.click("#editLanding");
+  await page.selectOption("#landingType", "relative");
+  await page.fill("#landingSteps", "-1");
+  await page.click("#ok");
+  const board = await readBoard(page);
+  assert.deepEqual(board.cells[1].landing, relative(-1));
+  board.cells[0].landing = relative(1);
+  board.cells[2].landing = relative(0);
+  await chooseFile(page, board);
+  await page.click("#ok");
+  await page.click("#play");
+  for (let i = 0; i < 3; i++) {
+    await rollFace(page, 1);
+    assert.equal(await page.textContent("#where"), "起点");
+  }
+  await rollFace(page, 2);
+  assert.equal(await page.textContent("#where"), "格子 02");
+  assert.match(await page.textContent("#landingResult"), /原地停留/);
+  await rollFace(page, 1);
+  assert.equal(await page.textContent("#where"), "格子 03");
+});
+
+test("两个玩家走不同分支到同一格，手选对方时只沿对方足迹回退", async t => {
+  const page = await openApp(t);
+  await playFixture(page, cells => {
+    cells[0].to = [1, 3];
+    cells[1].to = [4];
+    cells[3].to = [4];
+    cells[4].landing = relative(-1, "other", "manual");
+  }, 2);
+  await page.evaluate(() => { Math.random = () => 0.25; }); // 两次都掷出 2。
+  for (const route of ["格子 03", "格子 01"]) {
+    await page.click("#roll");
+    await page.locator("#playText button").filter({ hasText: route }).click();
+    await page.locator("#landingTask").waitFor();
+    await page.click(route === "格子 03" ? "#skipLanding" : "#applyLanding");
+  }
+  await page.locator("#roll:enabled").waitFor();
+  assert.match(await page.textContent("#landingResult"), /玩家 1 → 格子 03/);
+  assert.equal(await page.textContent("#where"), "格子 04");
+  assert.match(await page.textContent("#roll"), /玩家 1 掷骰子/);
+  await rollFace(page, 1);
+  assert.equal(await page.textContent("#where"), "格子 04");
+});
+
+test("额外前进可以替另一枚棋子选路，抵达终点会跳过该玩家", async t => {
+  const page = await openApp(t);
+  await playFixture(page, cells => {
+    cells[0].to = [1, 7];
+    cells[2].landing = relative(2, "other", "manual");
+  }, 3);
+  await jump(page, 2);
+  await page.selectOption("#taskPlayer", "1");
+  await page.click("#applyLanding");
+  await page.locator("#playText button").filter({ hasText: "格子 07" }).click();
+  await page.locator("#landingResult").filter({ hasText: "玩家 2 → 终点" }).waitFor();
+  assert.equal(await page.textContent("#where"), "格子 02");
+  await rollFace(page, 1);
+  assert.match(await page.textContent("#roll"), /玩家 3 掷骰子/);
+});
+
+test("手动跳跃和骰点传送重置回退起点，超出历史只退到最早位置", async t => {
+  const page = await openApp(t);
+  await playFixture(page, cells => {
+    cells[0].rollTo = { 6: 3 };
+    cells[3].landing = relative(-3);
+    cells[5].landing = relative(-10);
+  });
+  await rollFace(page, 6);
+  assert.equal(await page.textContent("#where"), "格子 03");
+  await rollFace(page, 2);
+  assert.equal(await page.textContent("#where"), "格子 03");
+  await jump(page, 4);
+  await rollFace(page, 1);
+  assert.equal(await page.textContent("#where"), "格子 04");
+  await page.selectOption("#startAt", "2");
+  await rollFace(page, 1);
+  assert.equal(await page.textContent("#where"), "格子 02");
+});
+
+test("随机名单可保存、按实际人数过滤和临时缩小，空名单不能抽取", async t => {
+  const page = await openApp(t, { width: 375, height: 812 });
+  await createBoard(page, 7);
+  await page.click("#editLanding");
+  await page.selectOption("#landingType", "relative");
+  await page.fill("#landingSteps", "+2");
+  await page.selectOption("#landingWho", "random");
+  await page.selectOption("#landingActivation", "manual");
+  for (const n of [1, 4, 5, 6, 7]) await page.uncheck('#landingPool input[value="' + n + '"]');
+  await page.click("#ok");
+  await page.reload();
+  assert.deepEqual((await readBoard(page)).cells[1].landing, { ...relative(2, "random", "manual"), pool: [2, 3, 8] });
+  await page.click("#play");
+  await page.selectOption("#players", "3");
+  await jump(page, 1);
+  assert.deepEqual(await page.locator("#taskPool label").allTextContents(), ["2 号", "3 号"]);
+  await page.uncheck('#taskPool input[value="2"]');
+  await page.uncheck('#taskPool input[value="3"]');
+  assert.ok(await page.isDisabled("#applyLanding"));
+  await page.check('#taskPool input[value="3"]');
+  await page.click("#applyLanding");
+  await page.locator("#roll:enabled").waitFor();
+  assert.match(await page.textContent("#landingResult"), /玩家 3 → 格子 02/);
+  assert.equal(await page.textContent("#where"), "格子 01");
+  assert.ok(await page.locator("#playPanel").evaluate(el => el.scrollWidth <= el.clientWidth));
+});
+
+test("自动抽取只移动一名有效玩家，排除完赛者和未参加者", async t => {
+  const page = await openApp(t);
+  await playFixture(page, cells => {
+    cells[1].landing = { activation: "automatic", subject: "random", pool: [2, 3, 8],
+      movement: { type: "absolute", targets: [8] } };
+  }, 3);
+  await page.evaluate(() => { Math.random = () => 0.9; });
+  await jump(page, 1);
+  assert.match(await page.textContent("#landingResult"), /玩家 3 → 终点.*获胜/);
+  await jump(page, 2);
+  await jump(page, 1);
+  assert.match(await page.textContent("#landingResult"), /玩家 2 → 终点/);
+  await jump(page, 2);
+  await jump(page, 1);
+  assert.match(await page.textContent("#landingResult"), /没有可移动/);
+  assert.ok(await page.isEnabled("#roll"));
+});
+
+test("旧版 v4 自动前进和手选传送迁移后保留触发方式及候选格", async t => {
+  const page = await openApp(t);
+  await createBoard(page, 7);
+  const legacy = await readBoard(page);
+  legacy.version = 4;
+  legacy.cells[1].landing = { type: "advance", steps: 2 };
+  legacy.cells[3].landing = { type: "move", who: "any", targets: [0, 5] };
+  await chooseFile(page, legacy);
+  await page.click("#ok");
+  const updated = await readBoard(page);
+  assert.equal(updated.version, 5);
+  assert.deepEqual(updated.cells[1].landing, relative(2));
+  assert.deepEqual(updated.cells[3].landing, {
+    activation: "manual", subject: "any", movement: { type: "absolute", targets: [0, 5] }
+  });
 });
 
 test("PNG 不包含计时器，包含规则和当前底色", async t => {

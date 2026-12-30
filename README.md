@@ -49,12 +49,15 @@ SkyBoard 是一个可以离线使用的飞行棋编辑器。你可以给每个�
 
 ### 落格效果
 
-选中格子，在 **落格效果 → 设置效果** 中选择一个动作。普通路线和按点数跳跃都可以保留。
+选中格子，打开 **落格效果 → 设置效果**。保留原有实线和骰点跳跃，每格可配置一个效果。
 
-- **沿路线前进 N 格**。例如给 05 设置前进 2 格，保留 05 → 06 → 07。从 04 掷出 1 点会停在 05，再自动前进到 07。掷出 2 点只路过 05，最后停在 06。额外步数沿实线走，分叉时选路，到终点或没有实线出口时停下。
-- **完成任务后移动玩家**。把任务写在注释里，例如“说出三种水果，然后指定一名玩家移动”。选择 **指定其他玩家**、**任意玩家（含自己）** 或 **仅自己**。只勾 08 就固定去 08，勾 08 和 12 就能在试玩时二选一。执行任务的玩家选择棋子和目标，点击 **确认移动** 或 **跳过**。任务是否完成由玩家自行判断。
+1. **移动方式**。相对移动接受 −300 到 300 的整数。输入 `+3` 前进三格，`-2` 后退两格，`0` 原地停留且不跳过下一回合。直接传送可勾一个固定目标或多个候选格。
+2. **移动对象**。选「仅自己」「手选其他玩家」「手选任意玩家（含自己）」或「从候选名单随机抽一人」。手选时按试玩编号选一枚棋子。随机模式下在编辑器勾选 1–8 号中的候选人，系统排除未参加者和已完赛者，再等概率抽取一人。无人符合时跳过。
+3. **触发方式**。自动执行会等待必要的选人、选格或选路操作。手动确认适合需要完成任务的格子，可以跳过，也可以在随机抽取前进一步缩小名单。
 
-移动另一名玩家不会改变轮次。已到终点的玩家不可选，没有可选玩家时自动跳过任务。手动跳跃也能触发落格效果，方便测试。选为出发格、路过或掷骰后原地未动时不触发。每次移动只结算一次效果，额外移动不会连锁触发其他格子。
+**分叉与后退**。前进沿普通实线走，分叉由当前回合玩家选路。每枚棋子独立记录走过的路线，不需要主路线。A 指定 B 后退时，沿 B 实际走过的路退，最多退到出发格或最近一次传送的落点。手动跳跃、按点数跳跃和直接传送都会重置该棋子的记录。移动 B 不会改变 A 的轮次，抵达终点的玩家退出轮换。
+
+**重复触发**。从 04 掷出 1，落在设有 `-1` 的 05 后回到 04。下一次再掷出 1，仍会触发。掷出 2 路过 05 时，直接停在 06。每次掷骰或手动跳跃最多触发一次落格效果，避免两个格子在没有新输入时反复互跳。开局、路过、未命中且原地未动都不触发。
 
 ### 试玩规则
 
@@ -92,12 +95,12 @@ JSON 保存棋盘设计，不保存当前玩家位置、剩余时间或撤销记
 
 ### 棋盘文件格式
 
-当前导出版本为 `4`，兼容导入版本 `1` 至 `3`。旧棋盘默认无落格效果。下面是一份可以直接保存为 `example.json` 并导入的棋盘。起点可以选择先到限时任务格，也可以直接前往终点。
+当前导出版本为 `5`，支持导入版本 `1` 至 `4`。第 4 版保留原有自动前进和手动传送规则，更早版本默认无落格效果。下面是一份可以直接保存为 `example.json` 并导入的棋盘。起点可以选择先到限时任务格，也可以直接前往终点。
 
 ```json
 {
   "format": "SkyBoard",
-  "version": 4,
+  "version": 5,
   "title": "两条路线",
   "flow": false,
   "rules": "任选一条路线，先到终点者获胜。",
@@ -126,7 +129,7 @@ JSON 保存棋盘设计，不保存当前玩家位置、剩余时间或撤销记
 | `flow` | `true` 表示自动排列，`false` 表示自由布局。拖动吸附开关单独保存在浏览器中。 |
 | `cells`、`to` | 2–300 格，全盘最多 3000 条有向连接。允许环路，禁止自连、重复连接、连入起点或从终点出发。 |
 | `rollTo` | 可选，例如 `{"2": 4, "5": 4}`。键为 1–6 的点数字符串，值为目标格下标。与普通连接共用起终点限制，相同目标合并计为一条虚线。 |
-| `landing` | 可省略或设为 `null`。例如 `{"type":"advance","steps":2}` 沿实线前进 2 格（允许 1–300），或 `{"type":"move","who":"other","targets":[1,2]}` 指定他人移动。`who` 可选 `other`、`any`、`self`。目标下标至少一个且不能重复。终点不可设置效果。 |
+| `landing` | 可省略或为 `null`。例如 `{"activation":"manual","subject":"other","movement":{"type":"relative","steps":-2}}`。触发方式为 `manual` 或 `automatic`，对象为 `self`、`other`、`any` 或 `random`。随机时另设 `pool` 为不重复的玩家编号，如 `[2,4]`。传送使用 `"movement":{"type":"absolute","targets":[0,2]}`，目标为从 0 开始的格子下标。两种列表均不可为空或重复。终点不可设置效果。 |
 | `x`、`y` | 格子中心的逻辑像素坐标，向右、向下为正。 |
 | `w`、`h`、`auto` | 宽度 128–1000，高度 72–2000，均为整数。`auto` 开启时，实际高度可超过设定值。 |
 | `c` | 调色板下标 0–6，依次为中性、天蓝、薄荷、柠黄、蜜桃、香芋、橘色。 |
@@ -148,7 +151,7 @@ JSON 保存棋盘设计，不保存当前玩家位置、剩余时间或撤销记
 | 编辑面板、拖动和快捷键 | 08–09 | `refreshEditor`、`previewCellDrag`、`onKeyDown` |
 | 导入、图片排版和导出 | 10 | `importBoard`、`measureExport`、`drawAppendices`、`exportImage` |
 | 回合、分叉与计时 | 11 | `nextRoller`、`rollDie`、`resolveRoll`、`advanceTurn`、`finishTurn`、`jumpToCell`、`prepareClock` |
-| 落格效果 | 02、08、11 | `decodeLanding`、`remapLanding`、`editLanding`、`landOnCell`、`settleLandingTask` |
+| 落格效果 | 02、08、11 | `decodeLanding`、`remapLanding`、`editLanding`、`landOnCell`、`settleLandingTask`、`executeLanding`、`teleport` |
 | 事件注册与初始化 | 12 | `bindEditor`、`bindCanvas`、`bindPlay`、`start` |
 
 新增持久化字段时，依次更新类型注释、创建函数、导入校验和旧文件默认值。只有 `board` 写入 JSON。浏览器草稿键沿用 `skyboard.v1`，与 JSON 版本号独立。
@@ -170,7 +173,7 @@ $env:SKYBOARD_BROWSER = "chrome"
 node --test SkyBoard.test.cjs
 ```
 
-测试使用隔离的浏览器上下文，通过界面和下载文件检查增删格、撤销重做、存档兼容性、分叉试玩、点数跳跃、落格前进、指定玩家移动、倒计时、PNG 导出及手机布局。
+测试使用隔离的浏览器上下文，通过界面和下载文件检查增删格、撤销重做、存档兼容性、分叉试玩、点数跳跃、前进与原路后退、手选与随机抽取玩家、倒计时、PNG 导出及手机布局。
 
 ### 致谢
 
@@ -229,12 +232,15 @@ Select the starting space for the rule and click **设置点数** (Set rolls) be
 
 ### Landing effects
 
-Select a space and open **落格效果 → 设置效果** (Landing effects → Set effect). Choose one action. You can keep the existing paths and dice rules.
+Select a space and open **落格效果 → 设置效果** (Landing effects → Set effect). Each space can have one effect alongside its paths and dice rules.
 
-- **沿路线前进 N 格** (Advance N spaces). Give 05 two extra steps and keep the path 05 → 06 → 07. Rolling 1 from 04 lands on 05 and automatically advances to 07. Rolling 2 passes through 05 and stops at 06. Extra steps follow solid arrows. Choose a route at forks and stop at Finish or when there is no solid exit.
-- **完成任务后移动玩家** (Move a player after a task). Write the challenge in the note, such as “Name three fruits, then move a player.” Allow other players only, anyone including yourself, or yourself only. Check 08 for a fixed destination or check both 08 and 12 to offer a choice. The active player selects the piece and destination, then presses **确认移动** (Confirm move) or **跳过** (Skip). Players judge task completion themselves.
+1. **Movement**. Enter an integer from −300 to 300. Use `+3` to advance three spaces, `-2` to retrace two steps, or `0` to stay put and keep your next turn. For a teleport, select one fixed destination or several options.
+2. **Player**. Move yourself, pick another player by number, pick anyone including yourself, or draw one player at random. For a draw, check eligible numbers from 1 to 8 in the editor. Each participating, unfinished player on the list has an equal chance. An empty eligible list skips the effect.
+3. **Activation**. Automatic effects wait for required player, destination, or route choices. Manual effects allow the active player to confirm or skip a task and narrow the candidate list before a draw.
 
-Moving another piece preserves turn order. Finished players cannot be selected. If nobody qualifies, the game skips the task. Manual jumps trigger landing effects for testing. Starting on a space, passing through it, or staying put after a missed roll does not trigger its effect. Extra moves never trigger another effect.
+**Forks and backtracking**. The active player chooses a solid path at forks. Each piece records its own moves. If A moves B backward, B retraces B’s own path up to the starting space or last teleport. Manual jumps, dice jumps, and teleports reset that piece’s history. Turn order stays the same, with finished players skipped.
+
+**Repeated rolls**. If 05 moves you back one step, rolling 1 from 04 sends you back to 04. Rolling 1 again repeats the effect. Rolling 2 passes through 05 and ends on 06. Each roll or manual jump triggers at most one landing effect, so spaces cannot bounce pieces back and forth automatically. Starting on a space, passing through, or staying put after a missed roll does not trigger its effect.
 
 ### Play a game
 
@@ -272,12 +278,12 @@ Use the mouse wheel to zoom and drag empty canvas to pan. Board shortcuts are su
 
 ### Board file format
 
-SkyBoard exports version `4` and accepts versions `1` through `3`. Older boards have no landing effects by default. Save the following example as `example.json` and import it. At Start, choose between a timed challenge and a direct route to Finish.
+SkyBoard exports version `5` and accepts versions `1` through `4`. Version 4 retains automatic advances and manual teleports. Earlier boards default to no effects. Save the following example as `example.json` and import it. At Start, choose between a timed challenge and a direct route to Finish.
 
 ```json
 {
   "format": "SkyBoard",
-  "version": 4,
+  "version": 5,
   "title": "Two routes",
   "flow": false,
   "rules": "Choose a route. The first player to reach Finish wins.",
@@ -306,7 +312,7 @@ SkyBoard exports version `4` and accepts versions `1` through `3`. Older boards 
 | `flow` | `true` enables automatic layout. `false` preserves free positioning. The browser stores the snapping preference separately. |
 | `cells`, `to` | 2–300 spaces and up to 3,000 directed connections. Cycles are allowed. Self-links, duplicate connections, routes into Start, and routes out of Finish are invalid. |
 | `rollTo` | Optional map such as `{"2": 4, "5": 4}`. Keys are roll strings from 1 to 6. Values are target indices with the same endpoint restrictions as ordinary links. Rolls sharing a destination count as one dashed connection. |
-| `landing` | Optional, defaults to `null`. Use `{"type":"advance","steps":2}` for extra steps (1–300) or `{"type":"move","who":"other","targets":[1,2]}` to move a player. Choose `other`, `any`, or `self` for `who`. Include at least one unique target index with no duplicates. Finish cannot have an effect. |
+| `landing` | Optional, defaults to `null`. Example `{"activation":"manual","subject":"other","movement":{"type":"relative","steps":-2}}`. Use `manual` or `automatic` with `self`, `other`, `any`, or `random`. Random selection requires a one-based player list such as `"pool":[2,4]`. Teleports use zero-based space indices such as `"movement":{"type":"absolute","targets":[0,2]}`. Lists must be nonempty with no duplicates. Finish cannot have an effect. |
 | `x`, `y` | Center coordinates in logical pixels, increasing to the right and downward. |
 | `w`, `h`, `auto` | Integer width of 128–1,000 and height of 72–2,000. With `auto` enabled, the rendered height may exceed the configured value. |
 | `c` | Palette index from 0 to 6, in order of neutral, sky blue, mint, lemon, peach, lavender, and orange. |
@@ -328,7 +334,7 @@ The import limit is 4,000,000 bytes. Text limits count UTF-16 code units, as Jav
 | Editor controls, dragging, and shortcuts | 08–09 | `refreshEditor`, `previewCellDrag`, `onKeyDown` |
 | Import, image layout, and export | 10 | `importBoard`, `measureExport`, `drawAppendices`, `exportImage` |
 | Turns, route choices, and countdowns | 11 | `nextRoller`, `rollDie`, `resolveRoll`, `advanceTurn`, `finishTurn`, `jumpToCell`, `prepareClock` |
-| Landing effects | 02, 08, 11 | `decodeLanding`, `remapLanding`, `editLanding`, `landOnCell`, `settleLandingTask` |
+| Landing effects | 02, 08, 11 | `decodeLanding`, `remapLanding`, `editLanding`, `landOnCell`, `settleLandingTask`, `executeLanding`, `teleport` |
 | Event binding and startup | 12 | `bindEditor`, `bindCanvas`, `bindPlay`, `start` |
 
 When adding a persistent field, update the type documentation, creation functions, import validation, and defaults for older files. Only `board` is serialized to JSON. The browser keeps the storage key `skyboard.v1` independently of the file format version.
@@ -350,7 +356,7 @@ $env:SKYBOARD_BROWSER = "chrome"
 node --test SkyBoard.test.cjs
 ```
 
-The tests run in isolated browser contexts. They use the interface and downloaded files to check space insertion and deletion, undo and redo, file compatibility, branching routes, dice jumps, extra steps, player selection, timers, PNG export, and the mobile layout.
+The tests run in isolated browser contexts. They use the interface and downloaded files to check space insertion and deletion, undo and redo, file compatibility, branching routes, dice jumps, forward movement and backtracking, manual and random player selection, timers, PNG export, and the mobile layout.
 
 ### Acknowledgments
 

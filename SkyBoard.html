@@ -340,6 +340,15 @@
     }
     #landingTargets label:has(:checked) { color: var(--route); border-color: currentColor; background: var(--control); }
     #landingTargets input { width: 14px; height: 14px; margin: 0; accent-color: var(--route); }
+    .playerPool { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 8px 0 12px; }
+    .playerPool label, #landingTask .playerPool label {
+      display: flex; justify-content: center; gap: 4px; margin: 0; padding: 8px 0;
+      align-items: center; cursor: pointer; border: 1px solid var(--stroke); border-radius: 8px;
+      font-size: 13px;
+    }
+    .playerPool label:has(:checked) { border-color: var(--route); color: var(--route); }
+    .playerPool input { margin: 0; width: 14px; height: 14px; accent-color: var(--route); }
+    #landingError:not(:empty) { color: var(--accent); }
     #landingTask {
       clear: both;
       padding: 12px;
@@ -1059,9 +1068,13 @@
         </div>
       </div>
       <div id="landingTask" hidden>
-        <h3>任务完成后移动棋子</h3>
-        <label>移动谁<select id="taskPlayer"></select></label>
-        <label>移到哪<select id="taskTarget"></select></label>
+        <h3 id="taskTitle"></h3>
+        <label id="taskPlayerRow">移动谁<select id="taskPlayer"></select></label>
+        <div id="taskPoolRow" hidden>
+          <span class="small">勾选参与抽取的玩家编号</span>
+          <div id="taskPool" class="playerPool" role="group" aria-label="本次候选玩家"></div>
+        </div>
+        <label id="taskTargetRow">移到哪<select id="taskTarget"></select></label>
         <div class="flex">
           <button id="skipLanding">跳过</button>
           <button class="primary" id="applyLanding">确认移动</button>
@@ -1108,29 +1121,42 @@
     <p>沿选中格的首选路线插入。插入多格时将重新排列，保留原有分支和注释。</p>
   </template>
   <template id="landingContent">
-    <p>只在棋子停在本格时触发。路过时仍沿普通路线走。</p>
-    <label>落格动作
+    <label>移动方式
       <select id="landingType">
         <option value="none">无效果</option>
-        <option value="advance">沿路线前进 N 格</option>
-        <option value="move">完成任务后移动玩家</option>
+        <option value="relative">相对移动 · 前进 / 后退 / 停留</option>
+        <option value="absolute">直接传送到指定格</option>
       </select>
     </label>
-    <div id="advanceSettings" hidden>
-      <label>前进格数<input id="landingSteps" type="number" min="1" value="2" required></label>
-      <p>自动沿实线移动，遇到分叉可选路。要直接前往固定编号，请选「完成任务后移动玩家」。</p>
-    </div>
-    <div id="moveSettings" hidden>
-      <label>可移动的玩家
+    <div id="landingSettings" hidden>
+      <label>移动对象
         <select id="landingWho">
-          <option value="other">指定其他玩家</option>
-          <option value="any">任意玩家（含自己）</option>
           <option value="self">仅自己</option>
+          <option value="other">手选其他玩家</option>
+          <option value="any">手选任意玩家（含自己）</option>
+          <option value="random">从候选名单随机抽一人</option>
         </select>
       </label>
-      <h3 id="targetCount"></h3>
-      <p>勾一格固定目标，勾多格由本回合玩家选一格。</p>
-      <div id="landingTargets" role="group" aria-label="允许的目标格"></div>
+      <div id="poolSettings" hidden>
+        <h3>候选玩家编号</h3>
+        <div id="landingPool" class="playerPool" role="group" aria-label="候选玩家编号"></div>
+        <p>只抽取在场且未完赛的玩家。手动执行时还可以缩小名单。</p>
+      </div>
+      <div id="advanceSettings">
+        <label>移动格数<input id="landingSteps" type="text" maxlength="5" placeholder="例如 +3、-2 或 0"></label>
+        <p>正数沿实线前进，负数按该玩家的足迹后退，0 原地停留。传送后从落点重新记录足迹。</p>
+      </div>
+      <div id="moveSettings">
+        <h3 id="targetCount"></h3>
+        <p>勾一格固定目标，勾多格由本回合玩家选一格。</p>
+        <div id="landingTargets" role="group" aria-label="允许的目标格"></div>
+      </div>
+      <label>触发方式
+        <select id="landingActivation">
+          <option value="automatic">自动执行（需要选择时等待操作）</option>
+          <option value="manual">手动确认（可跳过任务）</option>
+        </select>
+      </label>
     </div>
     <p id="landingError" role="alert"></p>
   </template>
@@ -1148,7 +1174,7 @@
     <p><b>跳跃</b>　选好目标再点「跳跃」，当前玩家可直接到达任意其他格，无需连线。除抵达终点外，跳跃不换人。</p>
     <p><b>终点</b>　最先到达的玩家获胜。已到达的棋子留在终点，之后自动跳过其回合。其他人继续掷骰，直到所有人到达。</p>
     <p><b>按点数跳跃</b>　选中出发格，点「设置点数」。例如将 2、5 点都设为格子 08，掷中任一点数即沿虚线直达该格。普通连线仍用于其他点数。</p>
-    <p><b>落格效果</b>　停下时可自动再走几格，或在完成任务后指定玩家移动。勾一个目标即可固定去向，勾多个则试玩时任选其一。路过、开局和效果产生的移动都不触发新效果。</p>
+    <p><b>落格效果</b>　可手选玩家编号，或从候选名单随机抽一人。正数前进，负数沿该玩家原路后退，0 停留。手动跳跃、点数跳跃和传送会重置足迹。每次掷骰或手动跳跃最多结算一次，下一次掷骰仍可触发同一格。</p>
     <p><b>倒计时</b>　秒数满 60 自动进位。到达限时格后，点「开始」计时。点「重置」恢复原时长，等待再次开始。</p>
     <p><b>规则与备注</b>　在棋盘底部输入多行规则，点击右侧箭头放大或收起。试玩时可查看，导出图片时会附在棋盘下方。</p>
     <p><b>外观和保存</b>　左下角日月按钮切换黑白底，PNG 沿用当前底色并隐藏计时器。浏览器只保存最近的草稿，请导出 JSON 备份。</p>
@@ -1169,21 +1195,28 @@
      * @property {number} time 倒计时秒数，0 表示关闭。
      * @property {number[]} to 有序出边，元素为目标格下标。
      * @property {Record<string, number>} rollTo 掷骰点数（1–6）到目标格下标的映射。
-     * @property {null | {type:"advance", steps:number} | {type:"move", who:"self"|"other"|"any", targets:number[]}} landing 落格效果。
+     * @property {null | Landing} landing 落格效果。
      */
 
     /**
      * @typedef {Object} Board
      * @property {'SkyBoard'} format
-     * @property {4} version
+     * @property {5} version
      * @property {string} title
      * @property {string} rules 全局规则，与每格的 note 分开存储。
      * @property {boolean} flow 是否使用自动排列。拖动单格会切换为自由布局。
      * @property {Cell[]} cells 首尾分别固定为起点与终点。
      */
     const FORMAT = "SkyBoard";
-    const VERSION = 4;
-    const MOVE_SUBJECTS = { other: "指定他人", any: "任选玩家", self: "自己" };
+    const VERSION = 5;
+    /**
+     * @typedef {Object} Landing
+     * @property {"automatic"|"manual"} activation
+     * @property {"self"|"other"|"any"|"random"} subject
+     * @property {number[]} [pool] 随机抽取时可选的玩家编号，从 1 开始。
+     * @property {{type:"relative", steps:number}|{type:"absolute", targets:number[]}} movement
+     */
+    const MOVE_SUBJECTS = { self: "自己", other: "指定他人", any: "手选一人", random: "随机一人" };
     const DIE_FACES = [1, 2, 3, 4, 5, 6];
     // 存储键沿用第一版。改变 JSON 版本时只修改解码器，不更换草稿键。
     const STORAGE = Object.freeze({
@@ -1424,19 +1457,39 @@
       throw new Error("格子或连接数据无效，请检查文件。");
     }
 
-    // 落格动作独立于普通连线与骰点规则。目标可以是起点，也可以把其他玩家移到本格。
-    function decodeLanding(rule, index, count) {
-      if (rule == null) return null;
-      if (index === count - 1) invalidCell();
+    function validIndices(list, min, max) {
+      return Array.isArray(list) && list.length > 0 && list.length <= max - min + 1 &&
+        list.every(n => inRange(n, min, max)) && new Set(list).size === list.length;
+    }
+
+    // 第四版的自动前进和手动传送分别映射到新规则，旧棋盘不会凭空多出随机动作。
+    function migrateLanding(rule) {
       if (rule.type === "advance" && inRange(rule.steps, 1, LIMITS.maxSteps)) {
-        return { type: "advance", steps: rule.steps };
+        return { activation: "automatic", subject: "self", movement: { type: "relative", steps: rule.steps } };
       }
-      const { who, targets } = rule;
-      if (rule.type !== "move" || typeof who !== "string" || !Object.hasOwn(MOVE_SUBJECTS, who) ||
-          !Array.isArray(targets) || !targets.length || targets.length > count ||
-          !targets.every(target => inRange(target, 0, count - 1)) ||
-          new Set(targets).size !== targets.length) invalidCell();
-      return { type: "move", who, targets: [...targets] };
+      if (rule.type === "move" && ["self", "other", "any"].includes(rule.who)) {
+        return { activation: "manual", subject: rule.who, movement: { type: "absolute", targets: rule.targets } };
+      }
+      invalidCell();
+    }
+
+    function decodeLanding(rule, index, count, version = VERSION) {
+      if (version < 4 || rule == null) return null;
+      if (index === count - 1) invalidCell();
+      const { activation, subject, movement, pool } = version === 4 ? migrateLanding(rule) : rule;
+      if (!["automatic", "manual"].includes(activation) ||
+          typeof subject !== "string" || !Object.hasOwn(MOVE_SUBJECTS, subject)) invalidCell();
+      const result = { activation, subject };
+      if (subject === "random") {
+        if (!validIndices(pool, 1, PLAYER_COLORS.length)) invalidCell();
+        result.pool = [...pool];
+      }
+      if (movement?.type === "relative" && inRange(movement.steps, -LIMITS.maxSteps, LIMITS.maxSteps)) {
+        result.movement = { type: "relative", steps: movement.steps };
+      } else if (movement?.type === "absolute" && validIndices(movement.targets, 0, count - 1)) {
+        result.movement = { type: "absolute", targets: [...movement.targets] };
+      } else invalidCell();
+      return result;
     }
 
     /** 按白名单重建对象，保留旧文件的字段名。任一格不合法都不能替换当前棋盘。 */
@@ -1491,7 +1544,7 @@
         time,
         to: [...to],
         rollTo: { ...rollTo },
-        landing: version >= 4 ? decodeLanding(raw.landing, index, count) : null
+        landing: decodeLanding(raw.landing, index, count, version)
       };
     }
 
@@ -1549,9 +1602,10 @@
 
     // 重编号时重建效果对象，让排版缓存同步失效。删掉全部候选格时清除动作。
     function remapLanding(cell, shift) {
-      if (cell.landing?.type !== "move") return;
-      const targets = cell.landing.targets.map(shift).filter(target => target !== null);
-      cell.landing = targets.length ? { ...cell.landing, targets } : null;
+      const movement = cell.landing?.movement;
+      if (movement?.type !== "absolute") return;
+      const targets = movement.targets.map(shift).filter(target => target !== null);
+      cell.landing = targets.length ? { ...cell.landing, movement: { ...movement, targets } } : null;
     }
 
     /** 只对索引重编号。指定插入点的其余出口继续指向原来的格子。 */
@@ -1693,13 +1747,23 @@
       }
       return lines;
     }
+
+    function stepLabel(steps) {
+      if (steps === 0) return "原地停留";
+      return (steps > 0 ? "前进 " : "后退 ") + Math.abs(steps) + " 格";
+    }
+
     function landingCaption(rule, compact = false) {
       if (!rule) return "";
-      if (rule.type === "advance") return "落格 · 前进 " + rule.steps + " 格";
-      const targets = compact && rule.targets.length > 5
-        ? rule.targets.length + " 个候选格"
-        : rule.targets.map(i => i === 0 ? "起点" : i === endIndex() ? "终点" : padNumber(i)).join("、");
-      return MOVE_SUBJECTS[rule.who] + " → " + targets;
+      const { subject, movement, activation, pool } = rule;
+      let who = MOVE_SUBJECTS[subject];
+      if (pool && pool.length < PLAYER_COLORS.length) who += "（" + pool.join("、") + " 号）";
+      const prefix = (activation === "automatic" ? "自动" : "手动") + " · " + who;
+      if (movement.type === "relative") return prefix + " " + stepLabel(movement.steps);
+      const { targets } = movement;
+      const labels = compact && targets.length > 5 ? targets.length + " 个候选格"
+        : targets.map(i => i === 0 ? "起点" : i === endIndex() ? "终点" : padNumber(i)).join("、");
+      return prefix + " → " + labels;
     }
 
     // 屏幕与 PNG 共享测量结果。缓存只按影响排版的字段失效，移动格子不必重新分词。
@@ -1832,7 +1896,8 @@
      * 试玩生命周期：等待掷骰 → 移动 → 等待选路（可选）→ 落格 → 下一位或结束。
      * positions 按玩家索引保存位置。remaining 是普通移动或额外前进的剩余步数。
      * busy 阻止重复掷骰，choices 只在等待分支选择时有值。
-     * bonus 标记额外步数，pending 表示当前玩家正在结算一次指定移动。
+     * history[p] 只存玩家 p 实际走过的上一步位置。后退出栈，传送清空。
+     * turn 是回合所有者，effect.player 是受效果影响的棋子。pending 等待选人或确认。
      * timer.seconds 使用秒，timer.end 和 timer.remain 使用毫秒。
      * 返回编辑时将会话置空，所有异步移动回调都需核对会话身份。
      */
@@ -2572,57 +2637,88 @@
       fields[0].focus();
     }
 
-    function editLanding() {
-      const cell = selectedCell();
-      const rule = cell.landing;
-      showDialog(cellLabel(editor.selected) + " · 落格效果", byId("landingContent").innerHTML, "保存", () => {
-        let next = null;
-        if (type.value === "advance") {
-          next = { type: "advance", steps: steps.valueAsNumber };
-        } else if (type.value === "move") {
-          const targets = checkedTargets();
-          if (!targets.length) {
-            byId("landingError").textContent = "请至少勾选一个目标格。";
-            return false;
-          }
-          next = { type: "move", who: who.value, targets };
-        }
-        if (JSON.stringify(rule) === JSON.stringify(next)) return;
-        commitEdit(() => {
-          cell.landing = decodeLanding(next, editor.selected, getCells().length);
-          refreshLayout();
-        });
-      });
-
-      const type = byId("landingType");
-      const steps = byId("landingSteps");
-      const who = byId("landingWho");
-      const list = byId("landingTargets");
-      const checkedTargets = () => Array.from(list.querySelectorAll("input:checked"), item => +item.value);
-      type.value = rule?.type || "none";
-      steps.max = LIMITS.maxSteps;
-      steps.value = rule?.steps || 2;
-      who.value = rule?.who || "other";
-      const selected = new Set(rule?.targets);
-      getCells().forEach((_, index) => {
+    // UI 和存档中的玩家编号从 1 开始，只有试玩会话使用从 0 开始的数组下标。
+    function renderNumberChecks(container, values, selected, labelFor) {
+      const checked = new Set(selected);
+      container.replaceChildren(...values.map(value => {
         const label = document.createElement("label");
         const box = document.createElement("input");
         box.type = "checkbox";
-        box.checked = selected.has(index);
-        box.value = index;
-        label.append(box, cellLabel(index));
-        list.append(label);
-      });
+        box.value = value;
+        box.checked = checked.has(value);
+        label.append(box, labelFor(value));
+        return label;
+      }));
+    }
+
+    function checkedNumbers(container) {
+      return Array.from(container.querySelectorAll("input:checked"), box => +box.value);
+    }
+
+    function editLanding() {
+      const cell = selectedCell();
+      const rule = cell.landing;
+      showDialog(cellLabel(editor.selected) + " · 落格效果", byId("landingContent").innerHTML, "保存", save);
+      const type = byId("landingType");
+      const steps = byId("landingSteps");
+      const who = byId("landingWho");
+      const activation = byId("landingActivation");
+      const list = byId("landingTargets");
+      const pool = byId("landingPool");
+      const numbers = PLAYER_COLORS.map((_, index) => index + 1);
+      renderNumberChecks(pool, numbers, rule?.pool || numbers, n => n + " 号");
+      renderNumberChecks(list, getCells().map((_, i) => i), rule?.movement.targets, cellLabel);
+      type.value = rule?.movement.type || "none";
+      steps.value = rule?.movement.steps ?? 2;
+      who.value = rule?.subject || "self";
+      activation.value = rule?.activation || "automatic";
+      type.onchange = who.onchange = list.onchange = pool.onchange = update;
+      steps.oninput = update;
+      update();
+      type.focus();
+
       function update() {
-        byId("advanceSettings").hidden = steps.disabled = type.value !== "advance";
-        byId("moveSettings").hidden = type.value !== "move";
-        const count = checkedTargets().length;
+        byId("landingSettings").hidden = type.value === "none";
+        byId("advanceSettings").hidden = type.value !== "relative";
+        byId("moveSettings").hidden = type.value !== "absolute";
+        byId("poolSettings").hidden = who.value !== "random";
+        const count = checkedNumbers(list).length;
         byId("targetCount").textContent = count === 1 ? "固定目标" : "可选目标 · 已选 " + count + " 格";
         byId("landingError").textContent = "";
       }
-      type.onchange = list.onchange = update;
-      update();
-      type.focus();
+
+      function invalid(message) {
+        byId("landingError").textContent = message;
+        return false;
+      }
+
+      function save() {
+        let next = null;
+        if (type.value !== "none") {
+          const draft = { activation: activation.value, subject: who.value };
+          if (who.value === "random") {
+            draft.pool = checkedNumbers(pool);
+            if (!draft.pool.length) return invalid("请至少勾选一名候选玩家。");
+          }
+          if (type.value === "relative") {
+            const raw = steps.value.trim();
+            if (!/^[+-]?\d+$/.test(raw) || Math.abs(Number(raw)) > LIMITS.maxSteps) {
+              return invalid("请输入 -" + LIMITS.maxSteps + " 到 " + LIMITS.maxSteps + " 之间的整数。");
+            }
+            draft.movement = { type: "relative", steps: Number(raw) };
+          } else {
+            const targets = checkedNumbers(list);
+            if (!targets.length) return invalid("请至少勾选一个目标格。");
+            draft.movement = { type: "absolute", targets };
+          }
+          next = decodeLanding(draft, editor.selected, getCells().length);
+        }
+        if (JSON.stringify(rule) === JSON.stringify(next)) return;
+        commitEdit(() => {
+          cell.landing = next;
+          refreshLayout();
+        });
+      }
     }
 
     function renderTargets() {
@@ -3194,7 +3290,7 @@
         extra = [];
       getCells().forEach((v, i) => {
         const m = measureCell(v);
-        if (m.lines.length > m.limit || v.landing?.targets?.length > 5) {
+        if (m.lines.length > m.limit || v.landing?.movement.targets?.length > 5) {
           extra.push([i, [v.note.trim(), landingCaption(v.landing)].filter(Boolean).join("\n")]);
         }
       });
@@ -3406,7 +3502,8 @@
         turn: 0,
         remaining: 0,
         choices: null,
-        bonus: false,
+        history: Array.from({ length: +byId("players").value }, () => []),
+        effect: null,
         pending: null,
         landed: false,
         busy: false
@@ -3460,13 +3557,23 @@
       byId("jump").disabled = target.disabled || !target.value || +target.value === currentPosition();
     }
 
+    // 传送不经过中途格，目标成为这枚棋子能回退到的最早位置。
+    function teleport(player, target) {
+      session.positions[player] = target;
+      session.history[player].length = 0;
+      revealCell(target);
+    }
+
+    function movingPlayer() {
+      return session.effect?.player ?? session.turn;
+    }
+
     function jumpToCell() {
       const value = byId("jumpTo").value;
       const target = Number(value);
       if (!session || session.busy || session.pending || currentPosition() === endIndex() || !value ||
           !getCells()[target] || target === currentPosition()) return;
-      session.positions[session.turn] = target;
-      revealCell(target);
+      teleport(session.turn, target);
       landOnCell();
     }
 
@@ -3474,12 +3581,17 @@
     function moveOneStep(target) {
       const activeSession = session;
       session.choices = null;
-      session.positions[session.turn] = target;
-      session.remaining--;
+      const player = movingPlayer();
+      const history = session.history[player];
+      const direction = Math.sign(session.remaining);
+      if (direction < 0) target = history.pop();
+      else history.push(session.positions[player]);
+      session.positions[player] = target;
+      session.remaining -= direction;
       revealCell(target);
       requestDraw();
       byId("where").textContent = cellLabel(target);
-      byId("playText").textContent = "剩余 " + session.remaining + " 步";
+      byId("playText").textContent = "剩余 " + Math.abs(session.remaining) + " 步";
       setTimeout(() => {
         if (session === activeSession) {
           advanceTurn();
@@ -3487,68 +3599,96 @@
       }, TIMING.step);
     }
 
+    // 每次掷骰可以触发一次落格效果。效果只更新棋盘与回合提示，不再调用 landOnCell。
     function finishTurn(moved = true) {
-      const bonus = session.bonus;
-      session.bonus = false;
-      if (!bonus) session.landed = true;
       session.busy = false;
       session.choices = null;
+      const remaining = session.remaining;
       session.remaining = 0;
-      // 路过不结算，原地未命中和效果产生的二次移动也不结算。
-      if (moved && !bonus) landOnCell();
+      if (session.effect) {
+        const { player, origin, automatic } = session.effect;
+        session.effect = null;
+        const target = session.positions[player];
+        let result = "玩家 " + (player + 1) + " → " + cellLabel(target);
+        if (target === endIndex()) {
+          if (session.positions.filter(i => i === target).length === 1) result += " · 获胜！";
+        } else if (remaining < 0) result += " · 已退到最早记录";
+        else if (remaining > 0) result += " · 没有普通出口";
+        else if (origin === target) result += " · 原地停留";
+        // 手动确认结束原格计时。自己移至新格或自动结算时仍可手动启动计时。
+        showCurrentCell(automatic || (player === session.turn && origin !== target));
+        byId("landingResult").textContent = result;
+        return;
+      }
+      session.landed = true;
+      if (moved) landOnCell();
       else showCurrentCell();
     }
 
-    function landOnCell() {
-      const cell = getCells()[currentPosition()];
-      const rule = cell.landing;
-      if (rule?.type === "advance") {
-        if (!cell.to.length) {
-          showCurrentCell();
-          showToast("本格没有普通出口，无法前进");
-          return;
-        }
-        // 复用正常步进、分叉选路和终点判断，不再掷骰或查询 rollTo。
-        stopClock();
-        session.bonus = true;
-        session.busy = true;
-        session.remaining = rule.steps;
-        byId("roll").disabled = true;
-        byId("rollHint").textContent = "";
-        byId("landingResult").textContent = "";
-        syncJumpControls();
-        showToast(cellLabel(currentPosition()) + " · 前进 " + rule.steps + " 格");
-        advanceTurn();
-        return;
-      }
-      showCurrentCell();
-      if (rule?.type === "move") offerLandingTask(rule);
-    }
-
-    // 任务只改变所选棋子的位置，执行任务的人负责选人、选格，轮次仍以他为准。
     function eligiblePlayers(rule) {
       return session.positions.map((_, player) => player).filter(player => {
         if (session.positions[player] === endIndex()) return false;
-        if (rule.who === "self") return player === session.turn;
-        return rule.who === "any" || player !== session.turn;
+        switch (rule.subject) {
+          case "self": return player === session.turn;
+          case "other": return player !== session.turn;
+          case "random": return rule.pool.includes(player + 1);
+          case "any": return true;
+          default: return false;
+        }
       });
     }
 
-    function offerLandingTask(rule) {
+    function landOnCell() {
+      const rule = getCells()[currentPosition()].landing;
+      showCurrentCell();
+      if (!rule) return;
       const players = eligiblePlayers(rule);
       if (!players.length) {
         byId("landingResult").textContent = "没有可移动的玩家，已跳过任务。";
         return;
       }
+      const needsPlayer = rule.subject !== "random" && players.length > 1;
+      const needsTarget = rule.movement.targets?.length > 1;
+      if (rule.activation === "automatic" && !needsPlayer && !needsTarget) {
+        executeLanding(rule, players, rule.movement.targets?.[0]);
+      } else {
+        offerLandingTask(rule, players);
+      }
+    }
+
+    function offerLandingTask(rule, players) {
+      const random = rule.subject === "random";
+      const manual = rule.activation === "manual";
+      const { targets, steps } = rule.movement;
       const playerField = byId("taskPlayer");
       const targetField = byId("taskTarget");
-      playerField.replaceChildren(...players.map(i => new Option("玩家 " + (i + 1) + (i === session.turn ? "（自己）" : ""), String(i))));
-      targetField.replaceChildren(...rule.targets.map(i => new Option(cellLabel(i), String(i))));
-      playerField.disabled = players.length === 1;
-      targetField.disabled = rule.targets.length === 1;
+      const pool = byId("taskPool");
+      const confirm = byId("applyLanding");
+      byId("taskTitle").textContent = targets ? "传送到指定格" : stepLabel(steps);
+      byId("taskPlayerRow").hidden = random;
+      byId("taskTargetRow").hidden = !targets;
+      byId("taskPoolRow").hidden = !random;
+      byId("skipLanding").hidden = !manual;
+      confirm.textContent = random ? "随机抽一人并执行" : "确认执行";
+      confirm.disabled = false;
+      if (random) {
+        const numbers = players.map(p => p + 1);
+        renderNumberChecks(pool, numbers, numbers, n => n + " 号");
+        for (const box of pool.querySelectorAll("input")) box.disabled = !manual;
+        pool.onchange = () => { confirm.disabled = !checkedNumbers(pool).length; };
+      } else {
+        playerField.replaceChildren(...players.map(i =>
+          new Option("玩家 " + (i + 1) + (i === session.turn ? "（自己）" : ""), String(i))));
+        playerField.disabled = players.length === 1;
+      }
+      if (targets) {
+        targetField.replaceChildren(...targets.map(i => new Option(cellLabel(i), String(i))));
+        targetField.disabled = targets.length === 1;
+      }
       session.pending = rule;
-        byId("rollHint").replaceChildren();
-        byId("playText").textContent = getCells()[currentPosition()].note || "完成任务后，选择玩家和目标格。";
+      byId("rollHint").replaceChildren();
+      byId("playText").textContent = getCells()[currentPosition()].note ||
+        (manual ? "任务完成后确认执行，或跳过本次任务。" : "请完成本次选择。");
       byId("landingTask").hidden = false;
       byId("roll").hidden = byId("jumpControls").hidden = true;
       syncJumpControls();
@@ -3557,21 +3697,43 @@
     function settleLandingTask(apply) {
       const rule = session?.pending;
       if (!rule) return;
-        const origin = currentPosition();
-      let result = "已跳过本次任务";
-      if (apply) {
-        const player = +byId("taskPlayer").value;
-        const target = +byId("taskTarget").value;
-        if (!eligiblePlayers(rule).includes(player) || !rule.targets.includes(target)) return;
-        session.positions[player] = target;
-        revealCell(target);
-        result = "玩家 " + (player + 1) + " → " + cellLabel(target);
-        if (target === endIndex() && session.positions.filter(i => i === target).length === 1) result += " · 获胜！";
+      if (!apply) {
+        if (rule.activation !== "manual") return;
+        showCurrentCell(false);
+        byId("landingResult").textContent = "已跳过本次任务";
+        return;
       }
-      // 不改变 session.turn。重新计算下一位，特别是被移动到终点的玩家。
-      // 原格任务计时到此结束。只有自己换格时才准备新格的计时器。
-      showCurrentCell(currentPosition() !== origin);
-      byId("landingResult").textContent = result;
+      const eligible = eligiblePlayers(rule);
+      const choices = rule.subject === "random"
+        ? checkedNumbers(byId("taskPool")).map(n => n - 1)
+        : [Number(byId("taskPlayer").value)];
+      const players = eligible.filter(p => choices.includes(p));
+      const target = Number(byId("taskTarget").value);
+      if (!players.length || (rule.movement.type === "absolute" && !rule.movement.targets.includes(target))) return;
+      executeLanding(rule, players, target);
+    }
+
+    // 只抽一次签。分叉、动画及回合结束都沿用同一位玩家，turn 始终指向掷骰者。
+    function executeLanding(rule, players, target) {
+      const player = rule.subject === "random" ? players[Math.floor(Math.random() * players.length)] : players[0];
+      const { movement } = rule;
+      stopClock();
+      session.pending = null;
+      session.effect = { player, origin: session.positions[player], automatic: rule.activation === "automatic" };
+      session.busy = true;
+      byId("landingTask").hidden = true;
+      byId("roll").disabled = true;
+      byId("rollHint").replaceChildren();
+      byId("landingResult").textContent = "玩家 " + (player + 1) + " · " +
+        (movement.type === "relative" ? stepLabel(movement.steps) : "传送");
+      syncJumpControls();
+      if (movement.type === "absolute") {
+        teleport(player, target);
+        finishTurn();
+      } else {
+        session.remaining = movement.steps;
+        advanceTurn();
+      }
     }
 
     // 出发、掷骰落格和手动跳跃共用同一个入口，确保胜负、任务和计时同步。
@@ -3638,8 +3800,15 @@
     }
 
     function advanceTurn() {
-      const index = currentPosition();
+      const player = movingPlayer();
+      const index = session.positions[player];
       const cell = getCells()[index];
+      if (session.remaining < 0) {
+        // 回退只读该棋子的足迹，不猜测入边，也不需要指定主路线。
+        if (session.history[player].length) moveOneStep();
+        else finishTurn();
+        return;
+      }
       if (index === endIndex() || !session.remaining || !cell.to.length) {
         finishTurn();
         return;
@@ -3656,8 +3825,7 @@
       const cell = getCells()[currentPosition()];
       const target = cell.rollTo[face];
       if (target !== undefined) {
-        session.positions[session.turn] = target;
-        revealCell(target);
+        teleport(session.turn, target);
         showToast(face + " 点 · 跳至" + cellLabel(target));
         finishTurn();
       } else if (!cell.to.length) {
@@ -3676,7 +3844,7 @@
       stopClock();
       session.turn = nextPlayer;
       if (!hasExit(getCells()[currentPosition()])) {
-        session.positions[session.turn] = session.start;
+        teleport(session.turn, session.start);
       }
       session.landed = false;
       session.busy = true;
