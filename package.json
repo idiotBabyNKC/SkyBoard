@@ -1,0 +1,12 @@
+{
+  "name": "skyboard",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Offline editor and playtester for roll-and-move board games",
+  "scripts": {
+    "test": "node --test SkyBoard.test.cjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1"
+  }
+}
