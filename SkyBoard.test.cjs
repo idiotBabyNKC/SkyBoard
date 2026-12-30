@@ -135,7 +135,7 @@ test("旧版分叉棋盘迁移后，插入只改变首选路线，非法导入�
   await chooseFile(page, legacy);
   await page.click("#ok");
   const migrated = await readBoard(page);
-  assert.equal(migrated.version, 3);
+  assert.equal(migrated.version, 4);
   assert.deepEqual(migrated.cells[1].rollTo, {});
   assert.equal(migrated.rules, "");
   assert.equal(migrated.cells[1].note, "选择路线");
@@ -304,7 +304,7 @@ async function setRolls(page, rules) {
 async function rollFace(page, face) {
   await page.evaluate(n => { Math.random = () => (n - 0.5) / 6; }, face);
   await page.click("#roll");
-  await page.locator("#roll:enabled, #roll:has-text('已到终点'), #roll:has-text('本局结束')").first().waitFor();
+  await page.locator("#landingTask:not([hidden]), #roll:enabled, #roll:has-text('已到终点'), #roll:has-text('本局结束')").first().waitFor();
 }
 
 test("多人局跳过所有完赛玩家，最后一人连续掷骰，全员到达后才结束", async t => {
@@ -422,11 +422,175 @@ test("版本 2 没有点数表也能迁移，错误的点数、类型或目标�
   await chooseFile(page, legacy);
   await page.click("#ok");
   const migrated = await readBoard(page);
-  assert.equal(migrated.version, 3);
+  assert.equal(migrated.version, 4);
   assert.deepEqual(migrated.cells[1].rollTo, {});
   for (const invalid of [null, [], { 7: 2 }, { 1: 1 }, { 1: 0 }, { 2: 5 }, { 1: "3" }]) {
     const candidate = structuredClone(migrated);
     candidate.cells[1].rollTo = invalid;
+    await chooseFile(page, candidate);
+    await page.locator("#toast").filter({ hasText: "无效" }).waitFor();
+    assert.deepEqual(await readBoard(page), migrated);
+  }
+});
+
+async function setMoveTask(page, who, targets) {
+  await page.click("#editLanding");
+  await page.selectOption("#landingType", "move");
+  await page.selectOption("#landingWho", who);
+  for (const target of targets) await page.check('#landingTargets input[value="' + target + '"]');
+  await page.click("#ok");
+}
+
+test("路过和从本格出发不触发，恰好落格才沿原路线多走两步，效果不连锁", async t => {
+  const page = await openApp(t);
+  await createBoard(page, 8);
+  await setRolls(page, { 1: 6 });
+  const original = await download(page, "png");
+  await page.click("#editLanding");
+  await page.selectOption("#landingType", "advance");
+  await page.fill("#landingSteps", "2");
+  await page.click("#ok");
+  await page.reload();
+  assert.ok(!(await download(page, "png")).equals(original));
+  const board = await readBoard(page);
+  assert.deepEqual(board.cells[1].to, [2]);
+  assert.deepEqual(board.cells[1].landing, { type: "advance", steps: 2 });
+  board.cells[3].landing = { type: "advance", steps: 2 };
+  await chooseFile(page, board);
+  await page.click("#ok");
+  await page.click("#play");
+  await rollFace(page, 2);
+  assert.equal(await page.textContent("#where"), "格子 02");
+  await page.click("#restart");
+  await rollFace(page, 1);
+  assert.equal(await page.textContent("#where"), "格子 03");
+  await page.selectOption("#startAt", "1");
+  assert.equal(await page.textContent("#where"), "格子 01");
+  await rollFace(page, 1);
+  assert.equal(await page.textContent("#where"), "格子 06");
+});
+
+test("点数跳到前进格，额外步数允许选路，到终点立即停止", async t => {
+  const page = await openApp(t);
+  await createBoard(page, 7);
+  const board = await readBoard(page);
+  board.cells[0].rollTo = { 5: 1 };
+  board.cells[1].to = [2, 5];
+  board.cells[1].landing = { type: "advance", steps: 3 };
+  await chooseFile(page, board);
+  await page.click("#ok");
+  await page.click("#play");
+  await page.evaluate(() => { Math.random = () => 0.75; });
+  await page.click("#roll");
+  await page.locator("#playText button").filter({ hasText: "格子 05" }).click();
+  await page.locator("#turn").filter({ hasText: "获胜" }).waitFor();
+  assert.equal(await page.textContent("#where"), "终点");
+});
+
+test("任务允许指定玩家和候选目标，移动他人后其正常掷骰，任务不连锁", async t => {
+  const page = await openApp(t, { width: 375, height: 812 });
+  await createBoard(page, 8);
+  await page.click("#theme");
+  await setMoveTask(page, "any", [2, 4]);
+  const board = await readBoard(page);
+  board.cells[4].landing = { type: "advance", steps: 2 };
+  board.cells[1].time = 10;
+  await chooseFile(page, board);
+  await page.click("#ok");
+  await page.click("#play");
+  await page.selectOption("#players", "3");
+  await rollFace(page, 1);
+  assert.ok(await page.isHidden("#roll"));
+  assert.equal(await page.textContent("#pause"), "开始");
+  assert.deepEqual(await page.locator("#taskPlayer option").allTextContents(), ["玩家 1（自己）", "玩家 2", "玩家 3"]);
+  assert.deepEqual(await page.locator("#taskTarget option").allTextContents(), ["格子 02", "格子 04"]);
+  assert.ok(await page.locator("#playPanel").evaluate(el => el.scrollWidth <= el.clientWidth));
+  await page.selectOption("#taskPlayer", "1");
+  await page.selectOption("#taskTarget", "4");
+  await page.click("#applyLanding");
+  assert.ok(await page.isHidden("#timing"));
+  assert.equal(await page.textContent("#where"), "格子 01");
+  assert.match(await page.textContent("#landingResult"), /玩家 2 → 格子 04/);
+  assert.match(await page.textContent("#roll"), /玩家 2 掷骰子/);
+  await rollFace(page, 1);
+  assert.equal(await page.textContent("#where"), "格子 05");
+});
+
+test("固定目标送他人到终点，跳过完赛者，单人无可选对象时不会卡住", async t => {
+  const page = await openApp(t);
+  await createBoard(page, 6);
+  await setMoveTask(page, "other", [5]);
+  await page.click("#play");
+  await jump(page, 1);
+  assert.match(await page.textContent("#landingResult"), /没有可移动/);
+  assert.ok(await page.isEnabled("#roll"));
+  await page.selectOption("#players", "3");
+  await rollFace(page, 1);
+  assert.deepEqual(await page.locator("#taskPlayer option").allTextContents(), ["玩家 2", "玩家 3"]);
+  assert.ok(await page.isDisabled("#taskTarget"));
+  await page.click("#applyLanding");
+  assert.match(await page.textContent("#landingResult"), /玩家 2 → 终点.*获胜/);
+  assert.match(await page.textContent("#roll"), /玩家 3 掷骰子/);
+  await rollFace(page, 1);
+  assert.deepEqual(await page.locator("#taskPlayer option").allTextContents(), ["玩家 1"]);
+  await page.click("#skipLanding");
+  assert.match(await page.textContent("#roll"), /玩家 1 掷骰子/);
+  await rollFace(page, 1);
+  assert.equal(await page.textContent("#where"), "格子 02");
+});
+
+test("仅自己可移至固定格，重新开始清除待处理的任务", async t => {
+  const page = await openApp(t);
+  await createBoard(page, 6);
+  await setMoveTask(page, "self", [3]);
+  await page.click("#play");
+  await page.selectOption("#players", "2");
+  await jump(page, 1);
+  await page.click("#restart");
+  assert.ok(await page.isHidden("#landingTask"));
+  await rollFace(page, 1);
+  assert.ok(await page.isDisabled("#taskPlayer"));
+  await page.click("#applyLanding");
+  assert.equal(await page.textContent("#where"), "格子 03");
+  assert.match(await page.textContent("#roll"), /玩家 2 掷骰子/);
+});
+
+test("落格目标随插删重编号，删掉最后一个目标会清除效果，可撤销", async t => {
+  const page = await openApp(t);
+  await createBoard(page, 6);
+  await setMoveTask(page, "other", [2, 3]);
+  await page.click("#add");
+  assert.deepEqual((await readBoard(page)).cells[1].landing.targets, [3, 4]);
+  await page.click("#remove");
+  await page.locator("#links button").first().click();
+  await page.click("#remove");
+  assert.deepEqual((await readBoard(page)).cells[1].landing.targets, [2]);
+  await page.locator("#links button").first().click();
+  await page.click("#remove");
+  assert.equal((await readBoard(page)).cells[1].landing, null);
+  await page.click("#undo");
+  assert.deepEqual((await readBoard(page)).cells[1].landing.targets, [2]);
+});
+
+test("版本 3 默认无落格效果，非法步数、玩家范围和目标不替换草稿", async t => {
+  const page = await openApp(t);
+  await createBoard(page, 5);
+  const board = await readBoard(page);
+  board.version = 3;
+  for (const cell of board.cells) delete cell.landing;
+  await chooseFile(page, board);
+  await page.click("#ok");
+  const migrated = await readBoard(page);
+  assert.equal(migrated.version, 4);
+  assert.ok(migrated.cells.every(cell => cell.landing === null));
+  const task = { type: "move", who: "any", targets: [2] };
+  for (const invalid of [
+    { type: "advance", steps: 0 }, { type: "advance", steps: 301 },
+    { ...task, who: "unknown" }, { ...task, targets: [] },
+    { ...task, targets: [1, 1] }, { ...task, targets: [5] }
+  ]) {
+    const candidate = structuredClone(migrated);
+    candidate.cells[1].landing = invalid;
     await chooseFile(page, candidate);
     await page.locator("#toast").filter({ hasText: "无效" }).waitFor();
     assert.deepEqual(await readBoard(page), migrated);
@@ -463,4 +627,3 @@ test("手机布局可展开、编辑和折叠规则区，偏好设置在刷新�
   await page.click("#rulesFold");
   assert.equal(await page.inputValue("#rules"), "手机端规则");
 });
-
