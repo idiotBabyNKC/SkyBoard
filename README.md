@@ -145,6 +145,12 @@ node --test SkyBoard.test.cjs
 
 测试使用隔离的浏览器上下文，通过界面和下载文件检查增删格、撤销重做、存档兼容性、分叉试玩、倒计时、PNG 导出及手机布局。
 
+## 致谢
+
+SkyBoard 由 Nicholas Zhang 构思与设计。项目开发过程中广泛使用了 OpenAI 的 ChatGPT（Codex）6.3 Astra，用于代码生成、功能实现、重构、测试及文档编写。
+
+<!-- GPT大人神力 -->
+
 [返回中文顶部](#简体中文) · [Read in English](#english)
 
 ---
@@ -291,5 +297,9 @@ node --test SkyBoard.test.cjs
 ```
 
 The tests run in isolated browser contexts. They use the interface and downloaded files to check space insertion and deletion, undo and redo, file compatibility, branching routes, timers, PNG export, and the mobile layout.
+
+## Acknowledgments
+
+SkyBoard was conceived and designed by Nicholas Zhang. OpenAI's ChatGPT (Codex) 6.3 Astra was used extensively for code generation, implementation, refactoring, testing, and documentation.
 
 [返回中文](#简体中文) · [Back to English](#english)
