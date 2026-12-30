@@ -6,6 +6,8 @@
 
 SkyBoard 是一个可以离线使用的飞行棋编辑器。你可以给每个格子写任务、设置倒计时、设计分叉路线，再让 1–4 名玩家在同一台设备上轮流掷骰试玩。
 
+[在线体验](https://idiotbabynkc.github.io/SkyBoard/)
+
 <!-- 具体用来干啥你别管。 -->
 
 **直接用浏览器打开 [SkyBoard.html](./SkyBoard.html) 即可使用。** 无需安装依赖、启动服务器或联网。首次打开时会显示一张 20 格的示例棋盘。
@@ -158,6 +160,8 @@ SkyBoard 由 Nicholas Zhang 构思与设计。项目开发过程中广泛使用�
 ## English
 
 SkyBoard is an offline editor for roll-and-move board games. Write a task on each space, add countdowns, and connect spaces to create branching routes. Up to four players can take turns on one device.
+
+[Live Demo](https://idiotbabynkc.github.io/SkyBoard/)
 
 **Download [SkyBoard.html](./SkyBoard.html) and open it in your browser.** No installation, server, or internet connection is required. The first time you open the app, you'll see a 20-space example board.
 
