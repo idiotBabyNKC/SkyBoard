@@ -4,7 +4,7 @@
 
 ## 简体中文
 
-SkyBoard 是一个可以离线使用的飞行棋编辑器。你可以给每个格子写任务、设置倒计时、设计分叉路线，再让 1–4 名玩家在同一台设备上轮流掷骰试玩。
+SkyBoard 是一个可以离线使用的飞行棋编辑器。你可以给每个格子写任务、设置倒计时、设计分叉路线，再让 1–8 名玩家在同一台设备上轮流掷骰试玩。
 
 [在线体验](https://idiotbabynkc.github.io/SkyBoard/)
 
@@ -38,13 +38,26 @@ SkyBoard 是一个可以离线使用的飞行棋编辑器。你可以给每个�
 
 起点和终点不能删除。删除只有一个出口的格子时，编辑器会尝试接续前后路径。删除分叉格后，请检查并重新连接需要保留的路线。
 
+### 按点数跳跃
+
+选中出发格，在 **连接到** 下方点 **设置点数**。例如将 2 点和 5 点都设为格子 08，再将 6 点设为终点，保存后会出现两条紫色虚线箭头，分别标有 **2·5** 和 **6**。PNG 也保留这些标记。
+
+- 每回合只检查掷骰时所在的格子。命中后直达目标，本次移动结束。途中经过的格子、跳到的目标格都不会再次判定。
+- 未设置的点数沿普通实线移动。若只有虚线出口，未命中则留在原地，下回合可再掷。
+- 点击虚线规则可修改点数。选择 **清空点数设置** 并保存可删除该格全部规则。插入格子后目标自动重编号，删除目标只清除指向它的点数。
+- 路线检查统计实线和虚线的连通性，不能保证某个骰点组合一定可达终点。
+
 ### 试玩规则
 
 - 点击顶部 **试玩** 从起点出发，也可以在试玩面板中更换出发格。更换人数或出发格会重新开始整局。
-- 每次掷出 1–6 点，沿箭头逐步移动。遇到分叉时，点击高亮格子或面板中的目标按钮。抵达终点即获胜，无需用完剩余步数。
-- 停在限时格时自动开始倒计时，经过该格时不会触发。所选出发格也可以触发计时。支持暂停、继续和重置。
+- 掷出 1–6 点，未命中跳跃时沿实线逐步移动。遇到分叉时，点击高亮格子或面板中的目标按钮。到达终点无需用完剩余步数。
+- 最先到达终点的玩家获胜。已到达的棋子留在终点，之后自动跳过这些玩家。只剩一人时可以连续掷骰，直到全员到达才结束。点击 **重新开始** 可让所有玩家回到出发格。
+- 选择 **跳跃目标**，点击 **跳跃**，当前玩家即可直达任意其他格，包括起点和终点。跳跃不改变连线，只有跳到终点才会让该玩家退出轮换。掷骰移动和分叉选路时需先完成当前操作。
+- 落在限时格或从限时格出发时，点击 **开始** 才会计时。可以暂停和继续。**重置** 会恢复原时长并等待手动开始。编辑时每 60 秒自动进 1 分钟，上限 99 分 59 秒。
 - 停在没有出口的普通格时，该玩家下回合从本局选定的出发格重新出发。
 - 格子注释和全局规则供玩家阅读。写入“再掷一次”等文字不会自动执行对应动作。
+
+试玩进度只保留在当前页面。网页不会上传棋盘、点数或玩家位置。共用同一浏览器配置的人可能看到自动保存的棋盘草稿。
 
 ### 保存与分享
 
@@ -70,12 +83,12 @@ JSON 保存棋盘设计，不保存当前玩家位置、剩余时间或撤销记
 
 ### 棋盘文件格式
 
-当前导出版本为 `2`，支持导入版本 `1`。下面是一份可以直接保存为 `example.json` 并导入的棋盘。起点可以选择先到限时任务格，也可以直接前往终点。
+当前导出版本为 `3`，兼容导入版本 `1` 和 `2`。下面是一份可以直接保存为 `example.json` 并导入的棋盘。起点可以选择先到限时任务格，也可以直接前往终点。
 
 ```json
 {
   "format": "SkyBoard",
-  "version": 2,
+  "version": 3,
   "title": "两条路线",
   "flow": false,
   "rules": "任选一条路线，先到终点者获胜。",
@@ -103,6 +116,7 @@ JSON 保存棋盘设计，不保存当前玩家位置、剩余时间或撤销记
 | `title`、`rules` | 名称非空，最多 40 字符。规则最多 6000 字符，省略时默认为空。 |
 | `flow` | `true` 表示自动排列，`false` 表示自由布局。拖动吸附开关单独保存在浏览器中。 |
 | `cells`、`to` | 2–300 格，全盘最多 3000 条有向连接。允许环路，禁止自连、重复连接、连入起点或从终点出发。 |
+| `rollTo` | 可选，例如 `{"2": 4, "5": 4}`。键为 1–6 的点数字符串，值为目标格下标。与普通连接共用起终点限制，相同目标合并计为一条虚线。 |
 | `x`、`y` | 格子中心的逻辑像素坐标，向右、向下为正。 |
 | `w`、`h`、`auto` | 宽度 128–1000，高度 72–2000，均为整数。`auto` 开启时，实际高度可超过设定值。 |
 | `c` | 调色板下标 0–6，依次为中性、天蓝、薄荷、柠黄、蜜桃、香芋、橘色。 |
@@ -117,13 +131,13 @@ JSON 保存棋盘设计，不保存当前玩家位置、剩余时间或撤销记
 | 修改目标 | 章节 | 入口 |
 | --- | --- | --- |
 | 数据约束、默认值、旧版迁移 | 01–02 | `LIMITS`、`createBoard`、`decodeBoard`、`decodeCell` |
-| 连线与增删格 | 02 | `allowedEdge`、`insertCells`、`deleteCell`、`traverseGraph` |
+| 连线与增删格 | 02 | `allowedEdge`、`rollGroups`、`insertCells`、`deleteCell`、`traverseGraph` |
 | 文字换行、尺寸与布局 | 03 | `wrapText`、`measureCell`、`arrangeCells`、`resolveOverlaps` |
 | 草稿、撤销与重做 | 04 | `commitEdit`、`pushUndo`、`restoreHistory` |
 | 缩放、连线几何与绘制 | 05–07 | `fitBoard`、`edgeGeometry`、`drawCell`、`drawBoard` |
 | 编辑面板、拖动和快捷键 | 08–09 | `refreshEditor`、`previewCellDrag`、`onKeyDown` |
 | 导入、图片排版和导出 | 10 | `importBoard`、`measureExport`、`drawAppendices`、`exportImage` |
-| 回合、分叉与计时 | 11 | `rollDie`、`advanceTurn`、`finishTurn`、`startClock` |
+| 回合、分叉与计时 | 11 | `nextRoller`、`rollDie`、`resolveRoll`、`advanceTurn`、`finishTurn`、`jumpToCell`、`prepareClock` |
 | 事件注册与初始化 | 12 | `bindEditor`、`bindCanvas`、`bindPlay`、`start` |
 
 新增持久化字段时，依次更新类型注释、创建函数、导入校验和旧文件默认值。只有 `board` 写入 JSON。浏览器草稿键沿用 `skyboard.v1`，与 JSON 版本号独立。
@@ -145,7 +159,7 @@ $env:SKYBOARD_BROWSER = "chrome"
 node --test SkyBoard.test.cjs
 ```
 
-测试使用隔离的浏览器上下文，通过界面和下载文件检查增删格、撤销重做、存档兼容性、分叉试玩、倒计时、PNG 导出及手机布局。
+测试使用隔离的浏览器上下文，通过界面和下载文件检查增删格、撤销重做、存档兼容性、分叉试玩、点数跳跃、倒计时、PNG 导出及手机布局。
 
 ### 致谢
 
@@ -159,7 +173,7 @@ SkyBoard 由 Nicholas Zhang 构思与设计。项目开发过程中广泛使用�
 
 ## English
 
-SkyBoard is an offline editor for roll-and-move board games. Write a task on each space, add countdowns, and connect spaces to create branching routes. Up to four players can take turns on one device.
+SkyBoard is an offline editor for roll-and-move board games. Write a task on each space, add countdowns, and connect spaces to create branching routes. Up to eight players can take turns on one device.
 
 [Live Demo](https://idiotbabynkc.github.io/SkyBoard/)
 
@@ -193,13 +207,26 @@ The interface is in Chinese. This guide includes the Chinese button labels so yo
 
 Start and Finish cannot be deleted. When you remove a space with one exit, the editor tries to reconnect the route through that exit. After deleting a fork, check the routes and reconnect any paths you want to keep.
 
+### Jump on a dice roll
+
+Select the starting space for the rule and click **设置点数** (Set rolls) below the ordinary connections. Assign 2 and 5 to space 08, then 6 to Finish. Save to see two purple dashed arrows labeled **2·5** and **6**. The PNG includes the same labels.
+
+- Each roll checks only the space where the player rolled. A match moves that player directly to the destination and ends movement. Passing through or landing on a space cannot trigger another jump.
+- Unassigned rolls follow solid arrows. If the space has only dashed exits, an unmatched roll leaves the player there until their next turn.
+- Click a rule to edit it. **清空点数设置** (Clear rolls) followed by Save removes that space’s rules. Insertion renumbers targets. Deleting a destination clears only the rolls pointing to it.
+- The route checker considers both types of connections. It checks graph connectivity without simulating dice outcomes.
+
 ### Play a game
 
 - Click **试玩** (Play) to begin at Start, or choose another starting space in the play panel. Changing the player count or starting space restarts the game for everyone.
-- Roll 1–6 and follow the arrows. At a fork, click a highlighted space or a destination button. Reaching Finish wins immediately, even if the player has steps left.
-- A countdown starts when a player lands on a timed space, including the chosen starting space. Passing through a space does not trigger its timer. Use **暂停** (Pause), **继续** (Resume), or **重置** (Reset) to control it.
+- Roll 1–6 and follow the solid arrows unless a jump applies. At a fork, click a highlighted space or a destination button. Reaching Finish ends movement even if there are steps left.
+- The first player to reach Finish wins. Finished pieces stay there and their players skip all subsequent turns. The last remaining player can roll repeatedly. The game ends when everyone reaches Finish. Press **重新开始** (Restart) to bring everyone back to the starting space.
+- Choose a destination and press **跳跃** (Jump) to move the current player directly to any other space, including Start and Finish. Jumping preserves the connections and keeps the player in rotation unless they reach Finish. Complete any pending dice movement or route choice first.
+- On a timed space, including the starting space, press **开始** (Start) to begin the countdown. Use **暂停** (Pause) and **继续** (Resume) as needed. **重置** (Reset) restores the duration and waits for you to start again. The editor carries every 60 seconds into a minute, up to 99:59.
 - If a player lands on a dead end, they return to the chosen starting space at the beginning of their next turn.
 - Players interpret notes and rules themselves. For example, writing “Roll again” does not trigger an extra roll automatically.
+
+Play sessions stay in the current tab. SkyBoard does not upload boards, rolls, or player positions. People sharing the same browser profile may see the saved draft.
 
 ### Save and share
 
@@ -225,12 +252,12 @@ Use the mouse wheel to zoom and drag empty canvas to pan. Board shortcuts are su
 
 ### Board file format
 
-SkyBoard exports version `2` and also imports version `1`. Save the following example as `example.json` and import it. At Start, choose between a timed challenge and a direct route to Finish.
+SkyBoard exports version `3` and accepts versions `1` and `2`. Save the following example as `example.json` and import it. At Start, choose between a timed challenge and a direct route to Finish.
 
 ```json
 {
   "format": "SkyBoard",
-  "version": 2,
+  "version": 3,
   "title": "Two routes",
   "flow": false,
   "rules": "Choose a route. The first player to reach Finish wins.",
@@ -258,6 +285,7 @@ SkyBoard exports version `2` and also imports version `1`. Save the following ex
 | `title`, `rules` | The title must be nonempty and at most 40 characters. Rules allow up to 6,000 characters and default to an empty string when omitted. |
 | `flow` | `true` enables automatic layout. `false` preserves free positioning. The browser stores the snapping preference separately. |
 | `cells`, `to` | 2–300 spaces and up to 3,000 directed connections. Cycles are allowed. Self-links, duplicate connections, routes into Start, and routes out of Finish are invalid. |
+| `rollTo` | Optional map such as `{"2": 4, "5": 4}`. Keys are roll strings from 1 to 6. Values are target indices with the same endpoint restrictions as ordinary links. Rolls sharing a destination count as one dashed connection. |
 | `x`, `y` | Center coordinates in logical pixels, increasing to the right and downward. |
 | `w`, `h`, `auto` | Integer width of 128–1,000 and height of 72–2,000. With `auto` enabled, the rendered height may exceed the configured value. |
 | `c` | Palette index from 0 to 6, in order of neutral, sky blue, mint, lemon, peach, lavender, and orange. |
@@ -272,13 +300,13 @@ The import limit is 4,000,000 bytes. Text limits count UTF-16 code units, as Jav
 | Area | Sections | Entry points |
 | --- | --- | --- |
 | Validation, defaults, and migrations | 01–02 | `LIMITS`, `createBoard`, `decodeBoard`, `decodeCell` |
-| Connections, insertion, and deletion | 02 | `allowedEdge`, `insertCells`, `deleteCell`, `traverseGraph` |
+| Connections, insertion, and deletion | 02 | `allowedEdge`, `rollGroups`, `insertCells`, `deleteCell`, `traverseGraph` |
 | Text wrapping, sizing, and layout | 03 | `wrapText`, `measureCell`, `arrangeCells`, `resolveOverlaps` |
 | Drafts, undo, and redo | 04 | `commitEdit`, `pushUndo`, `restoreHistory` |
 | Zoom, path geometry, and drawing | 05–07 | `fitBoard`, `edgeGeometry`, `drawCell`, `drawBoard` |
 | Editor controls, dragging, and shortcuts | 08–09 | `refreshEditor`, `previewCellDrag`, `onKeyDown` |
 | Import, image layout, and export | 10 | `importBoard`, `measureExport`, `drawAppendices`, `exportImage` |
-| Turns, route choices, and countdowns | 11 | `rollDie`, `advanceTurn`, `finishTurn`, `startClock` |
+| Turns, route choices, and countdowns | 11 | `nextRoller`, `rollDie`, `resolveRoll`, `advanceTurn`, `finishTurn`, `jumpToCell`, `prepareClock` |
 | Event binding and startup | 12 | `bindEditor`, `bindCanvas`, `bindPlay`, `start` |
 
 When adding a persistent field, update the type documentation, creation functions, import validation, and defaults for older files. Only `board` is serialized to JSON. The browser keeps the storage key `skyboard.v1` independently of the file format version.
@@ -300,7 +328,7 @@ $env:SKYBOARD_BROWSER = "chrome"
 node --test SkyBoard.test.cjs
 ```
 
-The tests run in isolated browser contexts. They use the interface and downloaded files to check space insertion and deletion, undo and redo, file compatibility, branching routes, timers, PNG export, and the mobile layout.
+The tests run in isolated browser contexts. They use the interface and downloaded files to check space insertion and deletion, undo and redo, file compatibility, branching routes, dice jumps, timers, PNG export, and the mobile layout.
 
 ### Acknowledgments
 

@@ -10,7 +10,7 @@
   编辑写入集中在 04、08，绘制与导出共用 03、06、07，试玩会话见 11。
   事件在 12 注册。新增控件要保持 id 唯一，并在启动时绑定一次。
   回归检查：旧 JSON 导入、分支增删与撤销、长文字换行、规则区、指定格试玩、
-  多人分叉选路、计时暂停与重开、黑白 PNG 无计时器、窄屏折叠。
+  多人分叉选路、骰点跳转与重编号、手动计时、黑白 PNG 无计时器、窄屏折叠。
 -->
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>飞行棋工坊 · 晴空大冒险</title>
@@ -218,7 +218,7 @@
     input:focus, textarea:focus, select:focus {
       border-color: #ff995c;
       box-shadow: 0 0 0 3px #ff762213;
-      background: white;
+      background: var(--paper);
     }
     textarea {
       display: block;
@@ -305,6 +305,21 @@
     .chip button:hover { background: #dcecfb; }
     .chip button+button { color: #6c8aaa; padding: 0 8px 0 3px; }
     .chip svg { width: 15px; }
+    #rollLinks { display: grid; gap: 6px; margin-top: 8px; }
+    #rollLinks button {
+      height: 33px;
+      border: 1px dashed currentColor;
+      color: var(--route);
+      justify-content: space-between;
+    }
+    #rollRoutes { display: grid; gap: 8px; margin-top: 16px; }
+    #rollRoutes label { display: flex; gap: 12px; align-items: center; white-space: nowrap; }
+    #rollRoutes select { flex: 1; margin: 0; padding: 7px 10px; }
+    #rollHint { color: var(--route); font-size: 13px; line-height: 1.6; text-wrap: balance; }
+    #rollHint span { display: inline-block; margin: 0 5px; }
+    #rollHint:not(:empty) { margin-bottom: 9px; }
+    body { --route: #6842bc; }
+    body.dark { --route: #c5afff; }
 
     /* 菜单、提示与对话框 */
     .menu {
@@ -370,6 +385,15 @@
     /* 试玩面板与骰子 */
     #playPanel { text-align: center; }
     #playPanel select { padding: 6px 10px; }
+    /* 原生下拉列表在部分系统上会继承文字颜色，但不会继承背景。 */
+    select, select:focus, select option {
+      color: var(--ink);
+      background-color: var(--control);
+    }
+    select option:checked { color: HighlightText; background-color: Highlight; }
+    #jumpControls { margin-top: 10px; clear: both; }
+    #jumpTo { flex: 1; }
+    #jump { height: 34px; }
     #die {
       width: 87px;
       height: 87px;
@@ -400,8 +424,19 @@
       color: #e76124;
     }
     #roll { width: 100%; height: 44px; font-size: 16px; }
-    #timeButtons { justify-content: center; margin: 7px 0 16px; }
+    #timing { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 12px; margin: 0 0 14px; }
+    #timeButtons { justify-content: center; }
     #turn { font-size: 15px; font-weight: bold; }
+    #turn::before {
+      content: "";
+      display: inline-block;
+      width: .75em;
+      height: .75em;
+      margin-right: 7px;
+      border-radius: 50%;
+      background: var(--player-color);
+      box-shadow: 0 0 0 1px var(--ink);
+    }
     #where { font-size: 16px; }
     #restart { margin-top: 12px; }
     #fold { display: none; }
@@ -528,7 +563,7 @@
     .dark dialog p { color: var(--muted); }
     .dark #number { color: #202732; }
     .dark #hint, .dark #toast { background: #34373e; }
-    .dark .small, .dark #turn { color: var(--muted); }
+    .dark .small { color: var(--muted); }
     .dark #swatches .sel { color: #202737; }
     .dark #timerToggle[aria-checked=false] { background: #60636b; }
     #duration label { color: var(--muted); }
@@ -710,7 +745,13 @@
       }
       #die i { width: 7px; height: 7px; }
       #playPanel { font-size: 13px; }
+      #playPanel .section { margin-top: 3px; }
       #playText { margin: 3px 0 9px; }
+      #timing { clear: both; gap: 10px; margin-bottom: 8px; }
+      #clock { font-size: 24px; }
+      #timeButtons button { height: 34px; }
+      #jumpControls { margin-top: 7px; }
+      #jumpControls select { height: 34px; }
       #roll { height: 38px; }
       #restart { margin-top: 6px; height: 29px; }
       #turn { font-size: 14px; }
@@ -727,8 +768,23 @@
       #theme { width: 31px; }
       #zoom .ico { width: 30px; }
       .cap { height: 49px; }
-      #playPanel .row:not(.cap) { padding-bottom: 6px; margin-bottom: 8px; }
-      #playPanel .cap { margin-bottom: 7px; }
+      /* 手机端共用一行设置，给任务和跳跃操作留出空间。 */
+      #playSetup {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 8px;
+        border-bottom: 1px solid var(--line);
+      }
+      #playSetup h2 { display: none; }
+      #playSetup .cap, #playPanel #playSetup .row:not(.cap) {
+        position: static;
+        padding: 0;
+        border: 0;
+        margin: 0;
+      }
+      #playSetup #startAt { min-width: 86px; }
       #playPanel select { padding: 4px 8px; }
       #note { height: 74px; }
       #startHere { font-size: 12px; }
@@ -923,31 +979,34 @@
             <button id="addLink" class="link" data-i="plus">添加连接</button>
           </div>
           <div id="links"></div>
+          <div class="row section">
+            <h3 class="flex"><i data-i="dice"></i>按点数跳跃</h3>
+            <button id="editRolls" class="link">设置点数</button>
+          </div>
+          <div id="rollLinks"></div>
         </div>
       </div>
     </aside>
 
     <!-- 试玩面板 -->
     <aside class="card" id="playPanel" hidden>
-      <div class="row cap">
-        <h2>试玩棋盘</h2>
-        <select id="players" aria-label="玩家人数">
-          <option value="1">1 人</option>
-          <option value="2">2 人</option>
-          <option value="3">3 人</option>
-          <option value="4">4 人</option>
-        </select>
-      </div>
-      <div class="row">
-        <label for="startAt">从哪格开始</label>
-        <select id="startAt"></select>
+      <div id="playSetup">
+        <div class="row cap">
+          <h2>试玩棋盘</h2>
+          <select id="players" aria-label="玩家人数"></select>
+        </div>
+        <div class="row">
+          <label for="startAt">从哪格开始</label>
+          <select id="startAt"></select>
+        </div>
       </div>
       <div id="die"></div>
-      <div id="turn"></div>
+      <div id="turn" aria-live="polite"></div>
       <div class="section">
         <h3 id="where"></h3>
         <p id="playText"></p>
       </div>
+      <p id="rollHint"></p>
       <div id="timing" hidden>
         <div id="clock" role="timer"></div>
         <div id="timeButtons" class="flex">
@@ -956,6 +1015,10 @@
         </div>
       </div>
       <button class="primary" id="roll" data-i="dice">掷骰子</button>
+      <div id="jumpControls" class="flex">
+        <select id="jumpTo" aria-label="跳跃目标"></select>
+        <button class="outline" id="jump" disabled>跳跃</button>
+      </div>
       <button id="restart" data-i="undo">重新开始</button>
     </aside>
     <div id="hint" hidden>
@@ -990,11 +1053,21 @@
     <label>添加格数<input id="amount" type="number" min="1" required></label>
     <p>沿选中格的首选路线插入。插入多格时将重新排列，保留原有分支和注释。</p>
   </template>
+  <template id="rollContent">
+    <p>为一个或多个点数选择目标。命中时直达该格并结束本次移动，经过中途格不会触发。未设置的点数沿普通路线走，没有普通出口则原地停留。</p>
+    <div id="rollRoutes"></div>
+    <button type="button" id="clearRolls" class="link">清空点数设置</button>
+    <p id="rollError" role="alert"></p>
+  </template>
   <template id="helpContent">
     <p><b>大小与文字</b>　选中格子，拖动右下角或输入宽高。开启「适应文字」后，高度会随内容增长，最小高度由你决定。固定高度时，溢出内容在试玩及图片附注中完整显示。</p>
     <p><b>对齐</b>　拖动格子靠近其他格子的中心或边缘可自动吸附。按住 Alt 暂停，也可以点击工具栏的自动对齐开关。手动移动后，棋盘会保留自由布局。添加格子旁的小箭头可恢复自动排列。</p>
     <p><b>连线</b>　按 C 依次点击两格即可连接或断开。按 Esc 退出。按 F 查看全图。</p>
-    <p><b>试玩</b>　选择格子后点「从此格试玩」，或在试玩面板的下拉菜单中切换出发格。切换后所有玩家重新出发。分叉处点击高亮格选路。</p>
+    <p><b>试玩</b>　支持 1–8 人同屏轮流试玩。更改人数或出发格会重新开局。分叉处点击高亮格选路。</p>
+    <p><b>跳跃</b>　选好目标再点「跳跃」，当前玩家可直接到达任意其他格，无需连线。除抵达终点外，跳跃不换人。</p>
+    <p><b>终点</b>　最先到达的玩家获胜。已到达的棋子留在终点，之后自动跳过其回合。其他人继续掷骰，直到所有人到达。</p>
+    <p><b>按点数跳跃</b>　选中出发格，点「设置点数」。例如将 2、5 点都设为格子 08，掷中任一点数即沿虚线直达该格。普通连线仍用于其他点数。</p>
+    <p><b>倒计时</b>　秒数满 60 自动进位。到达限时格后，点「开始」计时。点「重置」恢复原时长，等待再次开始。</p>
     <p><b>规则与备注</b>　在棋盘底部输入多行规则，点击右侧箭头放大或收起。试玩时可查看，导出图片时会附在棋盘下方。</p>
     <p><b>外观和保存</b>　左下角日月按钮切换黑白底，PNG 沿用当前底色并隐藏计时器。浏览器只保存最近的草稿，请导出 JSON 备份。</p>
   </template>
@@ -1013,19 +1086,21 @@
      * @property {string} note 格子正文，允许换行。
      * @property {number} time 倒计时秒数，0 表示关闭。
      * @property {number[]} to 有序出边，元素为目标格下标。
+     * @property {Record<string, number>} rollTo 掷骰点数（1–6）到目标格下标的映射。
      */
 
     /**
      * @typedef {Object} Board
      * @property {'SkyBoard'} format
-     * @property {2} version
+     * @property {3} version
      * @property {string} title
      * @property {string} rules 全局规则，与每格的 note 分开存储。
      * @property {boolean} flow 是否使用自动排列。拖动单格会切换为自由布局。
      * @property {Cell[]} cells 首尾分别固定为起点与终点。
      */
     const FORMAT = "SkyBoard";
-    const VERSION = 2;
+    const VERSION = 3;
+    const DIE_FACES = [1, 2, 3, 4, 5, 6];
     // 存储键沿用第一版。改变 JSON 版本时只修改解码器，不更换草稿键。
     const STORAGE = Object.freeze({
       board: "skyboard.v1",
@@ -1106,7 +1181,11 @@
       ["#f1ecff", "#c9b8f9", "#7353b0", "#251d38", "#59437b", "#c5a7ff"],
       ["#fff0e7", "#ffb78d", "#bf5121", "#381f12", "#814123", "#ffab79"]
     ];
-    const PLAYER_COLORS = ["#f26b2a", "#387fdd", "#13a37d", "#9762e0"];
+    // 人数选项和棋子共用同一套颜色。棋子也标有编号，便于区分相近色。
+    const PLAYER_COLORS = [
+      "#bf470e", "#245dbd", "#08785a", "#7343b5",
+      "#b82a54", "#006f85", "#916000", "#525c72"
+    ];
     const ICON_PATHS = {
       notes: "M6 3h12a2 2 0 0 1 2 2v10l-6 6H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM14 21v-6h6M8 8h8M8 12h5",
       expand: "M14 4h6v6M4 14v6h6M20 4l-7 7M4 20l7-7",
@@ -1158,6 +1237,9 @@
       rulesBox = byId("rules");
 
     function mountControls() {
+      PLAYER_COLORS.forEach((_, index) => {
+        byId("players").add(new Option((index + 1) + " 人", String(index + 1)));
+      });
       document.querySelectorAll("[data-i]").forEach(el => {
         el.insertAdjacentHTML("afterbegin", iconMarkup(el.dataset.i));
         if (el.title) {
@@ -1171,7 +1253,7 @@
         ["cw", LIMITS.minWidth, LIMITS.maxWidth],
         ["ch", LIMITS.minHeight, LIMITS.maxHeight],
         ["min", 0, LIMITS.minutes],
-        ["sec", 0, LIMITS.seconds]
+        ["sec", 0, MAX_SECONDS]
       ];
       for (const [id, min, max] of ranges) {
         const input = byId(id);
@@ -1190,7 +1272,8 @@
         c: index === 0 ? 2 : index === count - 1 ? 6 : 0,
         note: "",
         time: 0,
-        to: index < count - 1 ? [index + 1] : []
+        to: index < count - 1 ? [index + 1] : [],
+        rollTo: {}
       };
     }
 
@@ -1256,7 +1339,7 @@
     }
 
     /** 按白名单重建对象，保留旧文件的字段名。任一格不合法都不能替换当前棋盘。 */
-    function decodeCell(raw, index, count, legacy) {
+    function decodeCell(raw, index, count, version) {
       if (!raw || typeof raw !== "object") {
         invalidCell();
       }
@@ -1277,7 +1360,13 @@
       if (!validPosition || !validContent || !validEdges) {
         invalidCell();
       }
-      if (legacy) {
+      const rollTo = version < 3 || raw.rollTo === undefined ? {} : raw.rollTo;
+      if (!rollTo || typeof rollTo !== "object" || Array.isArray(rollTo) ||
+          !Object.entries(rollTo).every(([face, target]) =>
+            /^[1-6]$/.test(face) && allowedEdge(index, target, count))) {
+        invalidCell();
+      }
+      if (version === 1) {
         // 第一版采用更小的方格。扩大间距，保留原布局和连线。
         x *= 1.6;
         y *= 1.45;
@@ -1299,19 +1388,38 @@
         c,
         note,
         time,
-        to: [...to]
+        to: [...to],
+        rollTo: { ...rollTo }
       };
     }
 
+    // 一个点数至多对应一个目标。同一目标的多个点数共用一条虚线。
+    function rollGroups(rollTo) {
+      const groups = new Map();
+      for (const [face, target] of Object.entries(rollTo)) {
+        if (!groups.has(target)) groups.set(target, []);
+        groups.get(target).push(face);
+      }
+      return groups;
+    }
+
+    function allTargets(cell) {
+      return [...cell.to, ...rollGroups(cell.rollTo).keys()];
+    }
+
+    function hasExit(cell) {
+      return cell.to.length > 0 || Object.keys(cell.rollTo).length > 0;
+    }
+
     function edgeCount(list) {
-      return list.reduce((count, cell) => count + cell.to.length, 0);
+      return list.reduce((count, cell) => count + allTargets(cell).length, 0);
     }
 
     /** @param {unknown} raw @returns {Board} */
     function decodeBoard(raw) {
       const list = raw?.cells;
       const legacy = raw?.version === 1;
-      const validFormat = raw?.format === FORMAT && (legacy || raw.version === VERSION);
+      const validFormat = raw?.format === FORMAT && inRange(raw.version, 1, VERSION);
       const validTitle = typeof raw?.title === "string" && raw.title.trim() && raw.title.length <= LIMITS.title;
       if (!validFormat || !validTitle || !Array.isArray(list) || !inRange(list.length, LIMITS.minCells, LIMITS.maxCells)) {
         throw new Error("请选择本工坊导出的 JSON 棋盘文件。");
@@ -1320,7 +1428,7 @@
       if (typeof rules !== "string" || rules.length > LIMITS.rules) {
         throw new Error("棋盘规则应为不超过 " + LIMITS.rules + " 字符的文本。");
       }
-      const decoded = list.map((cell, index) => decodeCell(cell, index, list.length, legacy));
+      const decoded = list.map((cell, index) => decodeCell(cell, index, list.length, raw.version));
       if (edgeCount(decoded) > LIMITS.edges) {
         invalidCell();
       }
@@ -1345,6 +1453,7 @@
       const shift = index => index >= first ? index + count : index;
       list.forEach(cell => {
         cell.to = cell.to.map(shift);
+        for (const face of Object.keys(cell.rollTo)) cell.rollTo[face] = shift(cell.rollTo[face]);
       });
       const inserted = Array.from({
         length: count
@@ -1363,7 +1472,8 @@
           c: offset % 3,
           note: "",
           time: 0,
-          to: targets
+          to: targets,
+          rollTo: {}
         };
       });
       if (!independent) {
@@ -1388,15 +1498,20 @@
           return outgoing.length === 1 && outgoing[0] !== from ? outgoing : [];
         });
         cell.to = [...new Set(targets.map(target => target > index ? target - 1 : target))];
+        // 点数指定的是具体目的地。删除目的地时仅移除相关点数，不猜测替代格。
+        for (const [face, target] of Object.entries(cell.rollTo)) {
+          if (target === index) delete cell.rollTo[face];
+          else if (target > index) cell.rollTo[face]--;
+        }
       });
       list.splice(index, 1);
     }
 
     /** 正向从起点遍历，反向从终点遍历。访问集合同时作为队列，允许有环。 */
     function traverseGraph(list, reverse = false) {
-      const edges = list.map(cell => reverse ? [] : cell.to);
+      const edges = list.map(cell => reverse ? [] : allTargets(cell));
       if (reverse) {
-        list.forEach((cell, index) => cell.to.forEach(target => edges[target].push(index)));
+        list.forEach((cell, index) => allTargets(cell).forEach(target => edges[target].push(index)));
       }
       const visited = new Set([reverse ? list.length - 1 : 0]);
       for (const index of visited) {
@@ -1808,37 +1923,78 @@
         t: bounds.t - 38,
         b: bounds.b + 38
       };
-      getCells().forEach((a, i) => a.to.forEach(j => {
+      forEachRoute((i, j, faces) => {
+        const a = getCells()[i];
         const {
             cx,
             cy
-          } = edgeGeometry(i, j),
+          } = edgeGeometry(i, j, !!faces),
           v = getCells()[j];
+        const pad = faces ? 60 : 32;
         for (let k = 1; k < 24; k++) {
           const t = k / 24,
             u = 1 - t,
             x = u * u * a.x + 2 * t * u * cx + t * t * v.x,
             y = u * u * a.y + 2 * t * u * cy + t * t * v.y;
-          result.l = Math.min(result.l, x - 32);
-          result.r = Math.max(result.r, x + 32);
+          result.l = Math.min(result.l, x - pad);
+          result.r = Math.max(result.r, x + pad);
           result.t = Math.min(result.t, y - 32);
           result.b = Math.max(result.b, y + 32);
         }
-      }));
+      });
       return result;
     }
     let bendCache = new Map(),
       geometryKey = "";
 
+    // 画布、缩放边界和 PNG 始终走同一个路由迭代器。
+    function forEachRoute(visit) {
+      getCells().forEach((cell, from) => {
+        cell.to.forEach(to => visit(from, to, null));
+        rollGroups(cell.rollTo).forEach((faces, to) => visit(from, to, faces));
+      });
+    }
+
     function prepareRoutes() {
-      const key = JSON.stringify(getCells().map(v => [v.x, v.y, v.w, cellHeight(v), v.to]));
+      const key = JSON.stringify(getCells().map(v => [v.x, v.y, v.w, cellHeight(v), v.to, v.rollTo]));
       if (key !== geometryKey) {
         bendCache.clear();
         geometryKey = key;
       }
     }
 
-    function edgeGeometry(from, to) {
+    // 条件连线可能跨越多行。按实际曲线采样，优先避开其他格子和标签区。
+    function chooseRollBend(start, end, candidates, dx, dy, length) {
+      const obstacles = getCells().filter(cell => cell !== start && cell !== end)
+        .map(cell => ({ x: cell.x, y: cell.y, w: cell.w / 2, h: cellHeight(cell) / 2 }));
+      let best = Infinity;
+      let bend = candidates[0];
+      for (const d of candidates) {
+        let cost = Math.abs(d) / 100;
+        for (let step = 1; step < 24 && cost < best; step++) {
+          const t = step / 24;
+          const offset = 4 * t * (1 - t) * d / length;
+          const x = start.x + t * dx - offset * dy;
+          const y = start.y + t * dy + offset * dx;
+          const middle = step === 12;
+          for (const box of obstacles) {
+            if (Math.abs(x - box.x) < box.w + (middle ? 32 : 6) &&
+                Math.abs(y - box.y) < box.h + (middle ? 15 : 6)) {
+              cost += middle ? 100 : 8;
+              break;
+            }
+          }
+        }
+        if (cost < best) {
+          best = cost;
+          bend = d;
+          if (cost < 1) break;
+        }
+      }
+      return bend;
+    }
+
+    function edgeGeometry(from, to, conditional = false) {
       const startCell = getCells()[from],
         endCell = getCells()[to],
         dx = endCell.x - startCell.x,
@@ -1846,14 +2002,22 @@
         length = Math.hypot(dx, dy) || 1;
       let bendX = 0,
         bendY = 0;
-      if (length > 255 || endCell.to.includes(from)) {
-        const key = from + "-" + to;
+      const pair = endCell.to.includes(from) || Object.values(endCell.rollTo).includes(from);
+      if (conditional || length > 255 || pair) {
+        const key = from + "-" + to + (conditional ? "-roll" : "");
+        if (conditional && !bendCache.has(key)) {
+          const normal = startCell.to.includes(to) ? edgeGeometry(from, to) : null;
+          const offset = normal && (normal.bendY * dx - normal.bendX * dy) / length;
+          const distances = [88, 138, 200, 270, 350, 445];
+          const candidates = (pair ? distances : distances.flatMap(d => [-d, d]))
+            .filter(d => !normal || Math.abs(d - offset) > 42);
+          bendCache.set(key, chooseRollBend(startCell, endCell, candidates, dx, dy, length));
+        }
         if (!bendCache.has(key)) {
           // 试算候选弯曲距离，惩罚穿过其他格子的曲线。大棋盘限制候选数。
           let dist = 0,
             best = Infinity;
-          const pair = endCell.to.includes(from),
-            d0 = Math.min(90, length * .34);
+          const d0 = Math.min(90, length * .34);
           const candidates = pair ? [d0, 128, 198, 280] : [0, d0, -d0, 135, -135, 215, -215, 305, -305];
           const costLimit = getCells().length > 100 ? 3 : candidates.length;
           for (let d of candidates.slice(0, costLimit)) {
@@ -1903,7 +2067,23 @@
       };
     }
 
-    function drawConnection(context, from, to, drawArrow = false) {
+    // 在曲线上二分定位目标边缘，将虚线箭头留在目标格外侧。
+    function arrivalParameter({ b, dx, dy, bendX, bendY }) {
+      const halfWidth = b.w / 2 + 8;
+      const halfHeight = cellHeight(b) / 2 + 8;
+      let outside = 0, inside = 1;
+      for (let step = 0; step < 14; step++) {
+        const t = (outside + inside) / 2;
+        const x = (1 - t) * (dx - 4 * t * bendX);
+        const y = (1 - t) * (dy - 4 * t * bendY);
+        if (Math.abs(x) < halfWidth && Math.abs(y) < halfHeight) inside = t;
+        else outside = t;
+      }
+      return outside;
+    }
+
+    function drawConnection(context, from, to, faces, drawArrow) {
+      const curve = edgeGeometry(from, to, !!faces);
       const {
         a: origin,
         b: destination,
@@ -1914,20 +2094,34 @@
         bendY,
         cx,
         cy
-      } = edgeGeometry(from, to);
+      } = curve;
+      const purple = preferences.dark ? "#c5afff" : "#6842bc";
       if (!drawArrow) {
-        drawPath(context, "M" + origin.x + " " + origin.y + "Q" + cx + " " + cy + " " + destination.x + " " + destination.y, preferences.dark ? "#828997" : "#9ca4b1", 2.1);
+        const stroke = faces ? purple : preferences.dark ? "#828997" : "#9ca4b1";
+        context.save();
+        if (faces) context.setLineDash([7, 6]);
+        drawPath(context, "M" + origin.x + " " + origin.y + "Q" + cx + " " + cy + " " + destination.x + " " + destination.y, stroke, 2.1);
+        context.restore();
         return;
       }
       // 箭头置于两格可见边界之间，兼容宽高不同的格子。
       const reach = cell => Math.min(cell.w * length / (2 * Math.abs(dx) || .0001), cellHeight(cell) * length / (2 * Math.abs(dy) || .0001));
-      const t = clamp(.5 + (reach(origin) - reach(destination)) / (2 * length), .06, .94);
-      const mx = origin.x + t * dx + 4 * t * (1 - t) * bendX,
-        my = origin.y + t * dy + 4 * t * (1 - t) * bendY;
+      const mid = clamp(.5 + (reach(origin) - reach(destination)) / (2 * length), .06, .94);
+      const point = (base, delta, bend, t) => base + t * delta + 4 * t * (1 - t) * bend;
+      if (faces) {
+        // 文字保持水平，箭头沿曲线切线方向。多点数共用一个标签。
+        const label = faces.length === DIE_FACES.length ? "1–6" : faces.join("·");
+        const width = label.length * 7 + 12;
+        const x = point(origin.x, dx, bendX, mid);
+        const y = point(origin.y, dy, bendY, mid);
+        drawRect(context, x - width / 2, y - 11, width, 22, 7, preferences.dark ? "#241937" : "#f6f2ff", purple, 1.5);
+        drawText(context, label, x, y - 1, 13, purple, 700);
+      }
+      const t = faces ? arrivalParameter(curve) : mid;
       context.save();
-      context.translate(mx, my);
+      context.translate(point(origin.x, dx, bendX, t), point(origin.y, dy, bendY, t));
       context.rotate(Math.atan2(dy + 4 * (1 - 2 * t) * bendY, dx + 4 * (1 - 2 * t) * bendX));
-      drawPath(context, "M-4-6L4 0-4 6", preferences.dark ? "#adb3bd" : "#848e9f", 2.7);
+      drawPath(context, "M-4-6L4 0-4 6", faces ? purple : preferences.dark ? "#adb3bd" : "#848e9f", 2.7);
       context.restore();
     }
 
@@ -2048,7 +2242,7 @@
     function drawBoard(context, printing) {
       prepareRoutes();
       for (let t of [false, true]) {
-        getCells().forEach((v, i) => v.to.forEach(j => drawConnection(context, i, j, t)));
+        forEachRoute((from, to, faces) => drawConnection(context, from, to, faces, t));
       }
       if (!printing && editor.linkFrom !== null && editor.pointer) {
         const v = getCells()[editor.linkFrom];
@@ -2074,12 +2268,14 @@
         session.positions.forEach((i, p) => {
           const v = getCells()[i],
             others = session.positions.map((k, n) => k === i ? n : -1).filter(k => k >= 0);
-          const x = v.x + (others.indexOf(p) - (others.length - 1) / 2) * 30,
-            y = v.y - cellHeight(v) / 2 - 3;
-          withTransform(context, x, y, 1, z => {
+          // 多枚棋子同格时按可用宽度收紧间距，避免覆盖相邻格或正文。
+          const spacing = Math.min(34, v.w / others.length);
+          const x = v.x + (others.indexOf(p) - (others.length - 1) / 2) * spacing;
+          const y = v.y - cellHeight(v) / 2 - 6;
+          withTransform(context, x, y, spacing / 34, z => {
             drawCircle(z, 0, 0, 17, "white");
             drawCircle(z, 0, 0, 14, PLAYER_COLORS[p]);
-            drawText(z, p + 1, 0, -1, 16, "white", 800);
+            drawText(z, p + 1, 0, -1, 18, "white", 800);
           });
         });
       }
@@ -2197,11 +2393,61 @@
       });
     }
 
+    function renderRollLinks() {
+      const links = byId("rollLinks");
+      links.replaceChildren();
+      for (const [target, faces] of rollGroups(selectedCell().rollTo)) {
+        const link = document.createElement("button");
+        link.textContent = faces.join("、") + " 点 → " + cellLabel(target);
+        link.title = "修改点数跳跃";
+        link.onclick = editRollRoutes;
+        links.append(link);
+      }
+    }
+
+    // 编辑期间只改表单，确认后一次写入，取消或撤销不会留下部分修改。
+    function editRollRoutes() {
+      const cell = selectedCell();
+      const fields = [];
+      showDialog(cellLabel(editor.selected) + " · 按点数跳跃", byId("rollContent").innerHTML, "保存", () => {
+        const next = {};
+        for (const field of fields) {
+          if (field.value) next[field.name] = Number(field.value);
+        }
+        if (JSON.stringify(next) === JSON.stringify(cell.rollTo)) return;
+        const added = rollGroups(next).size - rollGroups(cell.rollTo).size;
+        if (edgeCount(getCells()) + added > LIMITS.edges) {
+          byId("rollError").textContent = "连接已达上限，请减少跳跃目标。";
+          return false;
+        }
+        commitEdit(() => { cell.rollTo = next; });
+        fitBoard();
+      });
+      const options = getCells().map((_, index) => index)
+        .filter(index => allowedEdge(editor.selected, index, getCells().length));
+      for (const face of DIE_FACES) {
+        const label = document.createElement("label");
+        label.textContent = face + " 点";
+        const field = document.createElement("select");
+        field.name = String(face);
+        field.setAttribute("aria-label", face + " 点目标");
+        field.add(new Option(cell.to.length ? "按普通路线走" : "原地停留", ""));
+        for (const index of options) field.add(new Option(cellLabel(index), String(index)));
+        field.value = String(cell.rollTo[face] ?? "");
+        fields.push(field);
+        label.append(field);
+        byId("rollRoutes").append(label);
+      }
+      byId("clearRolls").onclick = () => fields.forEach(field => { field.value = ""; });
+      fields[0].focus();
+    }
+
     function renderTargets() {
       byId("out").hidden = editor.selected === endIndex();
+      renderRollLinks();
       byId("links").replaceChildren();
       if (!selectedCell().to.length) {
-        byId("links").innerHTML = "<span class=\"small\">暂无连接</span>";
+        byId("links").innerHTML = "<span class=\"small\">暂无普通连接</span>";
       }
       selectedCell().to.forEach(j => {
         const chip = document.createElement("div");
@@ -2337,6 +2583,10 @@
         return;
       }
       const after = editor.selected === endIndex() ? endIndex() - 1 : editor.selected;
+      if (!independent && edgeCount(getCells()) + count > LIMITS.edges) {
+        showToast("连接已达上限");
+        return;
+      }
       const origin = getCells()[after];
       const next = origin.to.includes(after + 1) ? after + 1 : origin.to[0];
       const position = board.flow || count > 1 ? {
@@ -2874,6 +3124,7 @@
     function stopClock() {
       clearInterval(clockId);
       clockId = 0;
+      if (session) session.timer = null;
       byId("timing").hidden = true;
     }
 
@@ -2888,11 +3139,12 @@
         clockId = 0;
         timer.end = 0;
       }
-      byId("pause").textContent = timer.end ? "暂停" : "继续";
+      byId("pause").textContent = !timer.remain ? "已结束" : timer.end ? "暂停" : timer.started ? "继续" : "开始";
       byId("pause").disabled = !timer.remain;
     }
 
-    function startClock(seconds) {
+    // 出发、落格、跳跃和重置只准备时长。只有点击「开始」才创建计时间隔。
+    function prepareClock(seconds) {
       stopClock();
       if (!seconds) {
         return;
@@ -2900,21 +3152,23 @@
       session.timer = {
         seconds,
         remain: seconds * 1000,
-        end: Date.now() + seconds * 1000
+        started: false,
+        end: 0
       };
       byId("timing").hidden = false;
       refreshClock();
-      clockId = setInterval(refreshClock, TIMING.countdown);
     }
 
-    function togglePause() {
+    function toggleClock() {
       const timer = session.timer;
+      if (!timer?.remain) return;
       if (timer.end) {
         refreshClock();
         timer.end = 0;
         clearInterval(clockId);
         clockId = 0;
       } else {
+        timer.started = true;
         timer.end = Date.now() + timer.remain;
         clockId = setInterval(refreshClock, TIMING.countdown);
       }
@@ -2927,7 +3181,7 @@
         const s = document.createElement("i");
         s.style.visibility = ["", "4", "08", "048", "0268", "02468", "023568"][face].includes(j) ? "visible" : "hidden";
         if (face === 1) {
-          s.style.background = PLAYER_COLORS[0];
+          s.style.background = "var(--accent)";
         }
         byId("die").append(s);
       }
@@ -2946,9 +3200,10 @@
       main.classList.toggle("short", !play && byId("editPanel").classList.contains("folded"));
       if (play) {
         byId("startAt").replaceChildren();
+        byId("jumpTo").replaceChildren(new Option("选择跳跃目标", ""));
         getCells().forEach((v, i) => {
-          const op = new Option(cellLabel(i), String(i));
-          byId("startAt").add(op);
+          byId("startAt").add(new Option(cellLabel(i), String(i)));
+          byId("jumpTo").add(new Option(cellLabel(i), String(i)));
         });
         byId("startAt").value = String(start);
         restartGame();
@@ -2959,8 +3214,7 @@
     }
 
     function restartGame() {
-      const start = +byId("startAt").value,
-        won = start === endIndex();
+      const start = +byId("startAt").value;
       stopClock();
       session = {
         start,
@@ -2969,35 +3223,67 @@
         remaining: 0,
         choices: null,
         landed: false,
-        busy: false,
-        won
+        busy: false
       };
       syncRules();
       drawDie(1);
       byId("die").classList.remove("rolling");
-      const blocked = !getCells()[start].to.length;
-      byId("roll").disabled = blocked;
-      byId("roll").innerHTML = iconMarkup("dice") + (won ? "已到终点" : blocked ? "此格无出口" : "掷骰子");
-      refreshTurnLabel();
-      byId("where").textContent = cellLabel(start);
-      byId("playText").textContent = getCells()[start].note || (won ? "已在终点，请选择其他出发格。" : blocked ? "请选择有出口的格子。" : "掷骰子，开始冒险！");
-      byId("playText").scrollTop = 0;
+      showCurrentCell();
       if (!reachableCells(true).has(start)) {
         showToast("从这里无法到达终点，可继续测试局部路线");
       }
-      startClock(getCells()[start].time);
       fitBoard();
     }
 
     function refreshTurnLabel() {
       const player = session.turn;
-      byId("turn").textContent = "玩家 " + (player + 1) + (session.won ? " 获胜！" : session.landed && session.positions.length > 1 ? " · 本回合任务" : " 的回合");
-      byId("turn").style.color = PLAYER_COLORS[player];
+      const total = session.positions.length;
+      const finished = session.positions.filter(index => index === endIndex()).length;
+      let label = "玩家 " + (player + 1);
+      if (currentPosition() === endIndex()) {
+        if (finished === 1) label += " 获胜！";
+        else if (session.start === endIndex()) label = "所有玩家均在终点";
+        else label += " 已到终点 · " + finished + "/" + total;
+      } else {
+        label += session.landed && total > 1 ? " · 本回合任务" : " 的回合";
+      }
+      byId("turn").textContent = label;
+      byId("turn").style.setProperty("--player-color", PLAYER_COLORS[player]);
     }
 
     function currentPosition() {
       return session.positions[session.turn];
     }
+
+    // 按钮预告与实际掷骰共用此函数。以棋子位置为准，最多扫描一圈。
+    // 只剩一人时会回到该玩家；所有人都已到达时返回 -1。
+    function nextRoller() {
+      const { positions, turn, landed } = session;
+      const first = turn + (landed ? 1 : 0);
+      for (let offset = 0; offset < positions.length; offset++) {
+        const player = (first + offset) % positions.length;
+        if (positions[player] !== endIndex()) return player;
+      }
+      return -1;
+    }
+
+    // 保留终点的注释与计时器，直到下一位掷骰。已完成的棋子不能再跳走。
+    function syncJumpControls() {
+      const target = byId("jumpTo");
+      target.disabled = session.busy || currentPosition() === endIndex();
+      byId("jump").disabled = target.disabled || !target.value || +target.value === currentPosition();
+    }
+
+    function jumpToCell() {
+      const value = byId("jumpTo").value;
+      const target = Number(value);
+      if (!session || session.busy || currentPosition() === endIndex() || !value ||
+          !getCells()[target] || target === currentPosition()) return;
+      session.positions[session.turn] = target;
+      revealCell(target);
+      showCurrentCell();
+    }
+
     // 每次重新开始都会创建新会话。旧动画的延时回调只能修改原会话。
     function moveOneStep(target) {
       const activeSession = session;
@@ -3015,24 +3301,50 @@
       }, TIMING.step);
     }
 
-    function finishTurn(index, cell) {
-      session.won = index === endIndex();
+    function finishTurn() {
       session.landed = true;
       session.busy = false;
       session.choices = null;
-      byId("where").textContent = cellLabel(index);
-      byId("playText").textContent = cell.note || (session.won ? "成功抵达终点！" : "本回合停在这里。");
-      if (!cell.to.length && !session.won) {
-        byId("playText").textContent += " 这里没有出口，下回合从所选出发格重走。";
+      session.remaining = 0;
+      showCurrentCell();
+    }
+
+    // 出发、掷骰落格和手动跳跃共用同一个入口，确保胜负、任务和计时同步。
+    function showCurrentCell() {
+      const index = currentPosition();
+      const cell = getCells()[index];
+      const atFinish = index === endIndex();
+      const blocked = !atFinish && !hasExit(cell);
+      byId("rollHint").replaceChildren();
+      for (const [target, faces] of rollGroups(cell.rollTo)) {
+        const badge = document.createElement("span");
+        badge.textContent = faces.join("、") + " 点 → " + cellLabel(target);
+        byId("rollHint").append(badge);
       }
-      startClock(cell.time);
+      byId("where").textContent = cellLabel(index);
+      const message = atFinish ? "成功抵达终点！" : session.landed ? "本回合停在这里。" : "掷骰子，开始冒险！";
+      byId("playText").textContent = cell.note || (blocked ? "" : message);
+      if (blocked) {
+        byId("playText").textContent += session.landed
+          ? " 这里没有出口，可跳跃或在下回合从出发格重走。"
+          : " 这里没有出口，请跳跃到其他格子。";
+      }
+      byId("playText").scrollTop = 0;
+      prepareClock(cell.time);
       refreshTurnLabel();
-      byId("roll").disabled = session.won;
-      const nextPlayer = (session.turn + 1) % session.positions.length + 1;
-      const nextLabel = session.positions.length > 1 ? `玩家 ${nextPlayer} 掷骰子` : "再掷一次";
-      byId("roll").innerHTML = iconMarkup("dice") + (session.won ? "已完成" : nextLabel);
+      byId("jumpTo").value = "";
+      syncJumpControls();
+      const cannotRoll = blocked && !session.landed;
+      const nextPlayer = nextRoller();
+      byId("roll").disabled = nextPlayer < 0 || cannotRoll;
+      let label = "掷骰子";
+      if (nextPlayer < 0) label = session.positions.length > 1 ? "全员到达 · 本局结束" : "已到终点";
+      else if (cannotRoll) label = "此格无出口";
+      else if (session.landed || atFinish) {
+        label = session.positions.length > 1 ? `玩家 ${nextPlayer + 1} 掷骰子` : "再掷一次";
+      }
+      byId("roll").innerHTML = iconMarkup("dice") + label;
       requestDraw();
-      return;
     }
 
     function presentChoices(cell) {
@@ -3060,7 +3372,7 @@
       const index = currentPosition();
       const cell = getCells()[index];
       if (index === endIndex() || !session.remaining || !cell.to.length) {
-        finishTurn(index, cell);
+        finishTurn();
         return;
       }
       if (cell.to.length === 1) {
@@ -3070,22 +3382,40 @@
       presentChoices(cell);
     }
 
+    // 只检查本轮掷骰时所在的格子。命中即结束移动，不能连跳或再走剩余步数。
+    function resolveRoll(face) {
+      const cell = getCells()[currentPosition()];
+      const target = cell.rollTo[face];
+      if (target !== undefined) {
+        session.positions[session.turn] = target;
+        revealCell(target);
+        finishTurn();
+        showToast(face + " 点 · 跳至" + cellLabel(target));
+      } else if (!cell.to.length) {
+        finishTurn();
+        showToast(face + " 点 · 未命中，原地停留");
+      } else {
+        session.remaining = face;
+        advanceTurn();
+      }
+    }
+
     function rollDie() {
-      if (!session || session.busy || session.won) {
-        return;
-      }
+      if (!session || session.busy) return;
+      const nextPlayer = nextRoller();
+      if (nextPlayer < 0) return;
       stopClock();
-      if (session.landed) {
-        session.turn = (session.turn + 1) % session.positions.length;
-      }
-      if (!getCells()[currentPosition()].to.length) {
+      session.turn = nextPlayer;
+      if (!hasExit(getCells()[currentPosition()])) {
         session.positions[session.turn] = session.start;
       }
       session.landed = false;
       session.busy = true;
+      syncJumpControls();
       refreshTurnLabel();
       const activeSession = session;
-      session.remaining = 1 + Math.floor(Math.random() * 6);
+      const face = 1 + Math.floor(Math.random() * DIE_FACES.length);
+      byId("rollHint").textContent = "";
       byId("roll").disabled = true;
       byId("die").classList.add("rolling");
       byId("where").textContent = "正在掷骰子…";
@@ -3096,12 +3426,12 @@
           return;
         }
         if (++frame < TIMING.diceFrames) {
-          drawDie(1 + Math.floor(Math.random() * 6));
+          drawDie(1 + Math.floor(Math.random() * DIE_FACES.length));
           setTimeout(tick, TIMING.diceFrame);
         } else {
           byId("die").classList.remove("rolling");
-          drawDie(session.remaining);
-          advanceTurn();
+          drawDie(face);
+          resolveRoll(face);
         }
       }
       tick();
@@ -3159,30 +3489,43 @@
       rulesBox.onblur = endTextEdit;
     }
 
+    function commitDuration() {
+      const minutes = clamp(Math.floor(+byId("min").value), 0, LIMITS.minutes);
+      const seconds = Math.max(0, Math.floor(+byId("sec").value));
+      // 先合并为总秒数，再按棋盘格式限定范围，最后由 refreshEditor 拆回分、秒。
+      const total = minutes * 60 + seconds;
+      const duration = clamp(total, 1, MAX_SECONDS);
+      if (!total) showToast("倒计时最短为 1 秒");
+      if (total > MAX_SECONDS) showToast("倒计时最长为 " + formatTime(MAX_SECONDS));
+      if (duration !== selectedCell().time) {
+        commitEdit(() => { selectedCell().time = duration; });
+      } else {
+        refreshEditor();
+      }
+    }
+
     function bindCellInputs() {
       byId("note").oninput = editNote;
       byId("note").onblur = endTextEdit;
       byId("timerToggle").onclick = () => {
         commitEdit(() => { selectedCell().time = selectedCell().time ? 0 : DEFAULT_SECONDS; });
       };
-      for (let k of ["min", "sec"]) {
-        byId(k).onfocus = () => byId(k).select();
-        byId(k).onchange = () => {
-          const t = clamp(Math.floor(+byId("min").value), 0, LIMITS.minutes) * 60 + clamp(Math.floor(+byId("sec").value), 0, LIMITS.seconds);
-          if (!t) {
-            showToast("倒计时最短为 1 秒");
-          }
-          if (t !== selectedCell().time) {
-            commitEdit(() => { selectedCell().time = t || 1; });
-          } else {
-            refreshEditor();
-          }
+      for (const id of ["min", "sec"]) {
+        const input = byId(id);
+        input.onfocus = () => input.select();
+        input.onchange = commitDuration;
+        input.onkeydown = event => {
+          if (event.key === "Enter") input.blur();
         };
       }
+      byId("sec").oninput = event => {
+        if (event.target.valueAsNumber >= 60) commitDuration();
+      };
     }
 
     function bindToolbar() {
       byId("addLink").onclick = () => selectTool("connect", editor.selected);
+      byId("editRolls").onclick = editRollRoutes;
       byId("remove").onclick = removeSelectedCell;
       byId("add").onclick = () => addCells(1);
       byId("free").onclick = () => addCells(1, true);
@@ -3300,9 +3643,11 @@
     }
 
     function bindPlay() {
-      byId("pause").onclick = togglePause;
+      byId("pause").onclick = toggleClock;
+      byId("jumpTo").onchange = syncJumpControls;
+      byId("jump").onclick = jumpToCell;
       byId("roll").onclick = rollDie;
-      byId("resetTime").onclick = () => startClock(session.timer.seconds);
+      byId("resetTime").onclick = () => prepareClock(session.timer.seconds);
       byId("play").onclick = () => {
         if (!session) {
           setPlayMode(true);
