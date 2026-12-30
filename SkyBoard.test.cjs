@@ -67,6 +67,15 @@ async function chooseFile(page, data) {
   });
 }
 
+async function assertRejectedImport(page, draft, candidate) {
+  // 每个样例从保存的草稿重新开始，避免复用上一条错误提示，
+  // 也避免同一页面密集下载 JSON 时触发 Chromium 的下载限制。
+  await page.reload();
+  await chooseFile(page, candidate);
+  await page.getByRole("status").filter({ hasText: "无效" }).waitFor();
+  assert.deepEqual(await readBoard(page), draft);
+}
+
 async function createBoard(page, count) {
   await page.click("#new");
   await page.fill("#amount", String(count));
@@ -144,9 +153,7 @@ test("旧版分叉棋盘迁移后，插入只改变首选路线，非法导入�
   assert.deepEqual(inserted.cells.map(cell => cell.to), [[1], [2, 4], [3], [4], []]);
 
   legacy.cells[0].to = [99];
-  await chooseFile(page, legacy);
-  await page.getByRole("status").filter({ hasText: "无效" }).waitFor();
-  assert.deepEqual(await readBoard(page), inserted);
+  await assertRejectedImport(page, inserted, legacy);
 });
 
 test("从指定格试玩，分叉选择、计时、重开与到达终点", async t => {
@@ -427,9 +434,7 @@ test("版本 2 没有点数表也能迁移，错误的点数、类型或目标�
   for (const invalid of [null, [], { 7: 2 }, { 1: 1 }, { 1: 0 }, { 2: 5 }, { 1: "3" }]) {
     const candidate = structuredClone(migrated);
     candidate.cells[1].rollTo = invalid;
-    await chooseFile(page, candidate);
-    await page.locator("#toast").filter({ hasText: "无效" }).waitFor();
-    assert.deepEqual(await readBoard(page), migrated);
+    await assertRejectedImport(page, migrated, candidate);
   }
 });
 
@@ -596,9 +601,7 @@ test("版本 3 默认无落格效果，非法步数、玩家范围和目标不�
   ]) {
     const candidate = structuredClone(migrated);
     candidate.cells[1].landing = invalid;
-    await chooseFile(page, candidate);
-    await page.locator("#toast").filter({ hasText: "无效" }).waitFor();
-    assert.deepEqual(await readBoard(page), migrated);
+    await assertRejectedImport(page, migrated, candidate);
   }
 });
 
